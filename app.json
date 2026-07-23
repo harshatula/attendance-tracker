@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Attendance Tracker",
+    "slug": "attendance-tracker",
+    "version": "1.0.0",
+    "icon": "./assets/adaptive-icon.png",
+    "android": {
+      "package": "com.harshatula.attendancetracker",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "e3698148-9b15-4cef-8cee-94cbde56b52c"
+      }
+    }
+  }
+}
