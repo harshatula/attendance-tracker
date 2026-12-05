@@ -36,7 +36,9 @@ const ClassItem = React.memo(({
   const slideAnim = useRef(new Animated.Value(0)).current;
 
   const animateAndAct = (actionFunc, arg) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.spring);
+    if (Platform.OS !== 'web') {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.spring);
+    }
     actionFunc(arg);
   };
 
@@ -188,7 +190,6 @@ export default function ScheduleScreenWithErrorBoundary() {
 function ScheduleScreen({ navigation }) {
   const { 
     target, overallAttendance, attended, conducted, classesNeeded, 
-    markAttendance, undoAttendance, markAbsent, undoAbsent, 
     theme, accentColor, themeMode,
     markedClasses, updateMarkedClasses,
     customTimetable, updateCustomTimetable,
@@ -338,27 +339,28 @@ function ScheduleScreen({ navigation }) {
     return () => listener.remove();
   }, [todayIndex]);
 
-  const handleAttend = (classKey) => { 
-    if (markedClasses[classKey]) return;
-    markAttendance(); 
-    updateMarkedClasses({ ...markedClasses, [classKey]: 'attended' }); 
-  };
-  
-  const handleAbsent = (classKey) => { 
-    if (markedClasses[classKey]) return;
-    markAbsent(); 
-    updateMarkedClasses({ ...markedClasses, [classKey]: 'absent' }); 
-  };
-  
-  const handleUndo = (classKey) => {
-    if (!markedClasses[classKey]) return;
-    if (markedClasses[classKey] === 'attended') undoAttendance();
-    else if (markedClasses[classKey] === 'absent') undoAbsent();
-    
-    const newMarks = { ...markedClasses };
-    delete newMarks[classKey];
-    updateMarkedClasses(newMarks);
-  };
+  const handleAttend = useCallback((classKey) => {
+    updateMarkedClasses((prev) => {
+      if (prev[classKey]) return prev;
+      return { ...prev, [classKey]: 'attended' };
+    });
+  }, [updateMarkedClasses]);
+
+  const handleAbsent = useCallback((classKey) => {
+    updateMarkedClasses((prev) => {
+      if (prev[classKey]) return prev;
+      return { ...prev, [classKey]: 'absent' };
+    });
+  }, [updateMarkedClasses]);
+
+  const handleUndo = useCallback((classKey) => {
+    updateMarkedClasses((prev) => {
+      if (!prev[classKey]) return prev;
+      const newMarks = { ...prev };
+      delete newMarks[classKey];
+      return newMarks;
+    });
+  }, [updateMarkedClasses]);
 
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
 
@@ -613,6 +615,7 @@ function ScheduleScreen({ navigation }) {
       <FlatList
         ref={mainScrollRef}
         data={semesterDates}
+        extraData={markedClasses}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}

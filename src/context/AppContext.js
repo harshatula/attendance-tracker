@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useRef } from 'react';
 import { useColorScheme } from 'react-native';
 import { auth, db } from '../config/firebaseConfig';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword } from 'firebase/auth';
@@ -69,6 +69,10 @@ export const AppProvider = ({ children }) => {
   const [initialConducted, setInitialConducted] = useState(0);
 
   const [markedClasses, setMarkedClasses] = useState({});
+  const markedClassesRef = useRef({});
+  useEffect(() => {
+    markedClassesRef.current = markedClasses;
+  }, [markedClasses]);
   const [customTimetable, setCustomTimetable] = useState({});
   const [subjectNotes, setSubjectNotes] = useState({});
 
@@ -428,7 +432,9 @@ export const AppProvider = ({ children }) => {
   }
 
 
-  const updateMarkedClasses = (newMarks) => {
+  const updateMarkedClasses = (updater) => {
+    const newMarks = typeof updater === 'function' ? updater(markedClassesRef.current) : updater;
+    markedClassesRef.current = newMarks;
     setMarkedClasses(newMarks);
     syncToCloud({ markedClasses: newMarks });
   };
