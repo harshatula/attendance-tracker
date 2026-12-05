@@ -88,12 +88,15 @@ const ClassItem = React.memo(({
           </View>
           
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Animated.View style={{ 
-              flexDirection: 'row', 
-              opacity: slideAnim,
-              transform: [{ translateX: menuTranslateX }],
-              marginRight: 8
-            }}>
+            <Animated.View
+              pointerEvents={menuExpanded ? 'auto' : 'none'}
+              style={{ 
+                flexDirection: 'row', 
+                opacity: slideAnim,
+                transform: [{ translateX: menuTranslateX }],
+                marginRight: 8
+              }}
+            >
               <TouchableOpacity 
                 onPress={() => { toggleMenu(); onEditPress(classKey, 'swap'); }}
                 style={{ padding: 8 }}
@@ -194,6 +197,8 @@ function ScheduleScreen({ navigation }) {
     markedClasses, updateMarkedClasses,
     customTimetable, updateCustomTimetable,
     subjectNotes, updateSubjectNotes,
+    dailyConfigs, updateDailyConfigs,
+    saturdaySchedule,
     semesterStart, semesterEnd,
     section
   } = useContext(AppContext); 
@@ -202,9 +207,6 @@ function ScheduleScreen({ navigation }) {
   const [selectedDateIndex, setSelectedDateIndex] = useState(0);
   const [showSafeToBunk, setShowSafeToBunk] = useState(false);
   const [todayIndex, setTodayIndex] = useState(0);
-  
-  // Tracks individual configurations for holidays and Saturdays
-  const [dailyConfigs, setDailyConfigs] = useState({});
 
   const [modalVisible, setModalVisible] = useState(false);
   const [activeClassKey, setActiveClassKey] = useState(null);
@@ -231,6 +233,8 @@ function ScheduleScreen({ navigation }) {
     let todayScheduleKey = todayObj.day;
     if (dailyConfigs[todayObj.id]) {
       todayScheduleKey = dailyConfigs[todayObj.id];
+    } else if (todayScheduleKey === 'Sat') {
+      todayScheduleKey = saturdaySchedule || 'Holiday';
     }
     const todaySchedule = (SCHEDULES[section || DEFAULT_SECTION] || SCHEDULES.B)[todayScheduleKey] || [];
     let foundCurrent = false;
@@ -249,6 +253,8 @@ function ScheduleScreen({ navigation }) {
       let scheduleKey = dateObj.day;
       if (dailyConfigs[dateObj.id]) {
         scheduleKey = dailyConfigs[dateObj.id];
+      } else if (scheduleKey === 'Sat') {
+        scheduleKey = saturdaySchedule || 'Holiday';
       }
       const schedule = (SCHEDULES[section || DEFAULT_SECTION] || SCHEDULES.B)[scheduleKey] || [];
       for (const item of schedule) {
@@ -259,7 +265,7 @@ function ScheduleScreen({ navigation }) {
       }
     }
     return null;
-  }, [semesterDates, dailyConfigs, customTimetable, section]);
+  }, [semesterDates, dailyConfigs, saturdaySchedule, customTimetable, section]);
 
   // Helper to produce a stable YYYY-MM-DD local date key (timezone-safe)
   const toLocalDateId = (dateObj) => {
@@ -387,11 +393,11 @@ function ScheduleScreen({ navigation }) {
   const renderDaySchedule = useCallback(({ item: dateObj }) => {
     let scheduleKey = dateObj.day;
     
-    // Check local configurations for holidays
+    // Check saved configurations for holidays or Saturday mirrors
     if (dailyConfigs[dateObj.id]) {
       scheduleKey = dailyConfigs[dateObj.id];
     } else if (scheduleKey === 'Sat') {
-      scheduleKey = 'Holiday';
+      scheduleKey = saturdaySchedule || 'Holiday';
     }
 
     let currentSchedule = (SCHEDULES[section || DEFAULT_SECTION] || SCHEDULES.B)[scheduleKey] || [];
@@ -433,23 +439,27 @@ function ScheduleScreen({ navigation }) {
                       <Text style={{ color: theme.textDim, fontSize: 11, marginTop: 4 }}>Tap switch to mark today as a Holiday</Text>
                   </View>
                   <Switch
-                      value={dailyConfigs[dateObj.id] === 'Holiday' || (dateObj.day === 'Sat' && !dailyConfigs[dateObj.id])}
+                      value={scheduleKey === 'Holiday'}
                       onValueChange={(isHoliday) => {
-                          setDailyConfigs(prev => ({
+                          updateDailyConfigs(prev => ({
                               ...prev,
-                              [dateObj.id]: isHoliday ? 'Holiday' : (dateObj.day === 'Sat' ? 'Mon' : dateObj.day)
+                              [dateObj.id]: isHoliday
+                                ? 'Holiday'
+                                : (dateObj.day === 'Sat'
+                                    ? (saturdaySchedule && saturdaySchedule !== 'Holiday' ? saturdaySchedule : 'Mon')
+                                    : dateObj.day)
                           }));
                       }}
                       trackColor={{ false: theme.border, true: '#ffffff' }}
                       thumbColor={theme.background}
                   />
               </View>
-              {dateObj.day === 'Sat' && dailyConfigs[dateObj.id] && dailyConfigs[dateObj.id] !== 'Holiday' && (
+              {dateObj.day === 'Sat' && scheduleKey !== 'Holiday' && (
                   <View style={styles.satDaySelector}>
                       <Text style={[styles.satSelectorLabel, { color: theme.textDim }]}>Select classes to conduct today:</Text>
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.satScroll}>
                           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => {
-                              const isSelected = dailyConfigs[dateObj.id] === d;
+                              const isSelected = scheduleKey === d;
                               return (
                               <TouchableOpacity
                                   key={d}
@@ -458,7 +468,7 @@ function ScheduleScreen({ navigation }) {
                                       { borderColor: theme.border },
                                       isSelected && { backgroundColor: accentColor, borderColor: accentColor }
                                   ]}
-                                  onPress={() => setDailyConfigs(prev => ({...prev, [dateObj.id]: d}))}
+                                  onPress={() => updateDailyConfigs(prev => ({...prev, [dateObj.id]: d}))}
                               >
                                   <Text style={[
                                       styles.satDayBtnText,
@@ -583,7 +593,7 @@ function ScheduleScreen({ navigation }) {
         </ScrollView>
       </View>
     );
-  }, [target, attended, conducted, classesNeeded, theme, accentColor, showSafeToBunk, markedClasses, dailyConfigs, customTimetable, subjectNotes, section]);
+  }, [target, attended, conducted, classesNeeded, theme, accentColor, showSafeToBunk, markedClasses, dailyConfigs, updateDailyConfigs, saturdaySchedule, customTimetable, subjectNotes, section]);
 
   if (semesterDates.length === 0) return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
@@ -635,13 +645,21 @@ function ScheduleScreen({ navigation }) {
           });
         }}
       />
-      <View style={[styles.bottomControls, { backgroundColor: theme.surface }]}>
+      <View style={[styles.bottomControls, { backgroundColor: theme.surface, flexDirection: 'row', alignItems: 'center' }]}>
+        <TouchableOpacity
+          onPress={() => handleBottomDateTap(Math.max(0, selectedDateIndex - 1))}
+          disabled={selectedDateIndex <= 0}
+          style={[styles.dayNavArrow, { opacity: selectedDateIndex <= 0 ? 0.3 : 1 }]}
+        >
+          <Ionicons name="chevron-back" size={20} color={theme.text} />
+        </TouchableOpacity>
         <FlatList
           ref={bottomCalendarRef}
+          style={{ flex: 1 }}
           data={semesterDates}
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 6 }}
+          contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 6 }}
           keyExtractor={(item) => item.id}
           getItemLayout={(data, index) => ({ length: TOTAL_DAY_ITEM_WIDTH, offset: TOTAL_DAY_ITEM_WIDTH * index, index })}
           initialScrollIndex={todayIndex > 0 ? todayIndex : 0}
@@ -665,6 +683,13 @@ function ScheduleScreen({ navigation }) {
             </TouchableOpacity>
           )}
         />
+        <TouchableOpacity
+          onPress={() => handleBottomDateTap(Math.min(semesterDates.length - 1, selectedDateIndex + 1))}
+          disabled={selectedDateIndex >= semesterDates.length - 1}
+          style={[styles.dayNavArrow, { opacity: selectedDateIndex >= semesterDates.length - 1 ? 0.3 : 1 }]}
+        >
+          <Ionicons name="chevron-forward" size={20} color={theme.text} />
+        </TouchableOpacity>
       </View>
       <Modal
         visible={modalVisible}
@@ -838,6 +863,7 @@ const styles = StyleSheet.create({
   actionBtn: { flex: 1, borderWidth: 1, paddingVertical: 12, borderRadius: 24, alignItems: 'center' },
   btnText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
   bottomControls: { position: 'absolute', bottom: 90, left: 16, right: 16, borderRadius: 32, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(150,150,150,0.1)', zIndex: 10, elevation: 10 },
+  dayNavArrow: { paddingHorizontal: 10, paddingVertical: 18, justifyContent: 'center', alignItems: 'center' },
   toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 8 },
   toggleText: { fontSize: 13, fontWeight: '800' },
   dayBox: { width: DAY_BOX_WIDTH, marginRight: DAY_BOX_MARGIN, paddingVertical: 10, borderRadius: 24, alignItems: 'center' },

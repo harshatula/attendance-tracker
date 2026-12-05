@@ -73,6 +73,12 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     markedClassesRef.current = markedClasses;
   }, [markedClasses]);
+
+  const [dailyConfigs, setDailyConfigs] = useState({});
+  const dailyConfigsRef = useRef({});
+  useEffect(() => {
+    dailyConfigsRef.current = dailyConfigs;
+  }, [dailyConfigs]);
   const [customTimetable, setCustomTimetable] = useState({});
   const [subjectNotes, setSubjectNotes] = useState({});
 
@@ -128,6 +134,7 @@ export const AppProvider = ({ children }) => {
             setSaturdaySchedule(data.saturdaySchedule || 'Holiday');
             setCustomTimetable(data.customTimetable || {});
             setSubjectNotes(data.subjectNotes || {});
+            setDailyConfigs(data.dailyConfigs || {});
             const isLegacySemV = data.semesterName === 'Semester V' || data.semesterStart === '2026-06-22';
             const resolvedSemName = isLegacySemV ? DEFAULT_SEMESTER_NAME : (data.semesterName || DEFAULT_SEMESTER_NAME);
             const resolvedSemStart = isLegacySemV ? DEFAULT_SEMESTER_START : (data.semesterStart || DEFAULT_SEMESTER_START);
@@ -254,7 +261,7 @@ export const AppProvider = ({ children }) => {
         target: Number(targetGoal) || 75,
         section: resolvedSection,
         attended: 0, conducted: 0, markedClasses: {},
-        customTimetable: {}, subjectNotes: {},
+        customTimetable: {}, subjectNotes: {}, dailyConfigs: {},
         themeMode: 'dark', accentColor: '#ff3333', saturdaySchedule: 'Holiday',
         initialAttended: initialAttendedVal,
         initialConducted: initialConductedVal,
@@ -302,7 +309,7 @@ export const AppProvider = ({ children }) => {
   const logout = async () => {
     try {
       await signOut(auth);
-      setUserName('Student'); setAttended(0); setConducted(0); setMarkedClasses({}); setCustomTimetable({}); setSubjectNotes({});
+      setUserName('Student'); setAttended(0); setConducted(0); setMarkedClasses({}); setCustomTimetable({}); setSubjectNotes({}); setDailyConfigs({});
       setSemesterName(DEFAULT_SEMESTER_NAME); setSemesterStart(DEFAULT_SEMESTER_START); setSemesterEnd(''); setSection(DEFAULT_SECTION);
       setInitialAttended(0); setInitialConducted(0);
     } catch (error) {
@@ -461,6 +468,12 @@ export const AppProvider = ({ children }) => {
 
   const updateCustomTimetable = (newCustomTT) => { setCustomTimetable(newCustomTT); syncToCloud({ customTimetable: newCustomTT }); };
   const updateSubjectNotes = (newSubjectNotes) => { setSubjectNotes(newSubjectNotes); syncToCloud({ subjectNotes: newSubjectNotes }); };
+  const updateDailyConfigs = (updater) => {
+    const nextConfigs = typeof updater === 'function' ? updater(dailyConfigsRef.current) : updater;
+    dailyConfigsRef.current = nextConfigs;
+    setDailyConfigs(nextConfigs);
+    syncToCloud({ dailyConfigs: nextConfigs });
+  };
 
   const updateSemesterName = (name) => { setSemesterName(name); syncToCloud({ semesterName: name }); };
   const updateSemesterStart = (date) => { setSemesterStart(date); syncToCloud({ semesterStart: date }); };
@@ -481,6 +494,7 @@ export const AppProvider = ({ children }) => {
       markedClasses, updateMarkedClasses,
       customTimetable, updateCustomTimetable,
       subjectNotes, updateSubjectNotes,
+      dailyConfigs, updateDailyConfigs,
       semesterName, updateSemesterName,
       semesterStart, updateSemesterStart,
       semesterEnd, updateSemesterEnd,

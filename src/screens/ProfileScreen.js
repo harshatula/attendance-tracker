@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -6,6 +6,29 @@ import ColorPicker from 'react-native-wheel-color-picker';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppContext } from '../context/AppContext';
+
+const ACCENT_PRESETS = [
+  '#ff3333', '#f43f5e', '#ec4899',
+  '#a855f7', '#6366f1', '#3b82f6',
+  '#06b6d4', '#10b981', '#f59e0b',
+];
+
+const formatLocalDate = (dateObj) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const parseLocalDateValue = (dateStr) => {
+  if (!dateStr) return new Date();
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length === 3 && !parts.some(isNaN)) {
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+  }
+  const parsed = new Date(dateStr);
+  return isNaN(parsed.getTime()) ? new Date() : parsed;
+};
 
 const SettingRow = ({ icon, label, children, borderBottom, theme }) => (
   <View style={[styles.settingRow, borderBottom && { borderBottomWidth: 1, borderBottomColor: theme.border }]}>
@@ -50,6 +73,15 @@ export default function ProfileScreen() {
   const [isColorModalVisible, setColorModalVisible] = useState(false);
   const [isPasswordModalVisible, setPasswordModalVisible] = useState(false);
   const [newPassword, setNewPassword] = useState('');
+  const [passwordFeedback, setPasswordFeedback] = useState({ type: '', text: '' });
+
+  const [nameInput, setNameInput] = useState(userName || '');
+  const [targetInput, setTargetInput] = useState(target ? target.toString() : '75');
+  const [semesterNameInput, setSemesterNameInput] = useState(semesterName || '');
+
+  useEffect(() => { setNameInput(userName || ''); }, [userName]);
+  useEffect(() => { setTargetInput(target ? target.toString() : ''); }, [target]);
+  useEffect(() => { setSemesterNameInput(semesterName || ''); }, [semesterName]);
   
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
@@ -57,21 +89,45 @@ export default function ProfileScreen() {
   // Prior attendance modal
   const [isPriorModalVisible, setPriorModalVisible] = useState(false);
   const [priorPctInput, setPriorPctInput] = useState('');
+  const [priorError, setPriorError] = useState('');
 
   const openPriorModal = () => {
     const existingPct = initialConducted > 0
       ? Math.round((initialAttended / initialConducted) * 100).toString()
       : '';
     setPriorPctInput(existingPct);
+    setPriorError('');
     setPriorModalVisible(true);
   };
 
   const savePriorAttendance = () => {
-    const pct = Number(priorPctInput);
-    if (pct >= 0 && pct <= 100) {
-      updateInitialAttendance(pct);
+    const trimmed = priorPctInput.trim();
+    const pct = Number(trimmed);
+    if (!trimmed || isNaN(pct) || pct < 0 || pct > 100) {
+      setPriorError('Enter a valid percentage between 0 and 100.');
+      return;
     }
+    setPriorError('');
+    updateInitialAttendance(pct);
     setPriorModalVisible(false);
+  };
+
+  const commitName = () => {
+    const trimmed = nameInput.trim() || 'Student';
+    setNameInput(trimmed);
+    if (trimmed !== userName) updateUserName(trimmed);
+  };
+
+  const commitTarget = () => {
+    const num = parseInt(targetInput.replace(/[^0-9]/g, ''), 10);
+    const clamped = isNaN(num) ? 75 : Math.min(100, Math.max(1, num));
+    setTargetInput(clamped.toString());
+    if (clamped !== target) updateTarget(clamped);
+  };
+
+  const commitSemesterName = () => {
+    const trimmed = semesterNameInput.trim();
+    if (trimmed && trimmed !== semesterName) updateSemesterName(trimmed);
   };
 
   const isDarkMode = themeMode === 'dark';
@@ -111,8 +167,10 @@ export default function ProfileScreen() {
             <SettingRow icon="person-outline" label="Display Name" borderBottom={true} theme={theme}>
               <TextInput 
                 style={[styles.textInput, { color: theme.text }]}
-                value={userName}
-                onChangeText={updateUserName}
+                value={nameInput}
+                onChangeText={setNameInput}
+                onBlur={commitName}
+                onSubmitEditing={commitName}
                 placeholder="Enter name"
                 placeholderTextColor={theme.textDim}
                 returnKeyType="done"
@@ -123,12 +181,15 @@ export default function ProfileScreen() {
             <SettingRow icon="flag-outline" label="Target (%)" borderBottom={true} theme={theme}>
               <TextInput 
                 style={[styles.textInput, { color: accentColor, fontWeight: '900' }]}
-                value={target ? target.toString() : ''}
+                value={targetInput}
                 onChangeText={(text) => {
-                  const num = parseInt(text.replace(/[^0-9]/g, ''), 10);
-                  if (!isNaN(num) && num <= 100) updateTarget(num);
-                  else if (text === '') updateTarget(0);
+                  const cleaned = text.replace(/[^0-9]/g, '');
+                  if (cleaned === '' || parseInt(cleaned, 10) <= 100) {
+                    setTargetInput(cleaned);
+                  }
                 }}
+                onBlur={commitTarget}
+                onSubmitEditing={commitTarget}
                 keyboardType="number-pad"
                 maxLength={3}
               />
@@ -192,8 +253,10 @@ export default function ProfileScreen() {
             <SettingRow icon="school-outline" label="Semester Name" borderBottom={true} theme={theme}>
               <TextInput 
                 style={[styles.textInput, { color: theme.text }]}
-                value={semesterName}
-                onChangeText={updateSemesterName}
+                value={semesterNameInput}
+                onChangeText={setSemesterNameInput}
+                onBlur={commitSemesterName}
+                onSubmitEditing={commitSemesterName}
                 placeholder="e.g. Semester VI"
                 placeholderTextColor={theme.textDim}
                 returnKeyType="done"
@@ -202,50 +265,101 @@ export default function ProfileScreen() {
             </SettingRow>
 
             <SettingRow icon="play-circle-outline" label="Start Date" borderBottom={true} theme={theme}>
-              <TouchableOpacity onPress={() => setShowStartPicker(true)}>
-                <Text style={[styles.textInput, { color: semesterStart ? theme.text : theme.textDim, marginTop: 4 }]}>
-                  {semesterStart || 'Select Date'}
-                </Text>
-              </TouchableOpacity>
-              {showStartPicker && (
-                <DateTimePicker
-                  value={semesterStart ? new Date(semesterStart) : new Date()}
-                  mode="date"
-                  display="default"
-                  onChange={(event, selectedDate) => {
-                    setShowStartPicker(Platform.OS === 'ios'); // keep open on iOS if needed, but default dismisses on Android
-                    if (event.type === 'set' || event.type === 'dismissed') {
-                        setShowStartPicker(false);
-                    }
-                    if (selectedDate && event.type === 'set') {
-                      updateSemesterStart(selectedDate.toISOString().split('T')[0]);
-                    }
+              {Platform.OS === 'web' ? (
+                <input
+                  type="date"
+                  value={semesterStart || ''}
+                  onChange={(e) => {
+                    if (e.target.value) updateSemesterStart(e.target.value);
+                  }}
+                  style={{
+                    backgroundColor: 'transparent',
+                    color: theme.text,
+                    border: 'none',
+                    outline: 'none',
+                    fontSize: 15,
+                    fontFamily: 'inherit',
+                    textAlign: 'right',
+                    cursor: 'pointer',
+                    colorScheme: themeMode === 'light' ? 'light' : 'dark',
                   }}
                 />
+              ) : (
+                <>
+                  <TouchableOpacity onPress={() => setShowStartPicker(true)}>
+                    <Text style={[styles.textInput, { color: semesterStart ? theme.text : theme.textDim, marginTop: 4 }]}>
+                      {semesterStart || 'Select Date'}
+                    </Text>
+                  </TouchableOpacity>
+                  {showStartPicker && (
+                    <DateTimePicker
+                      value={parseLocalDateValue(semesterStart)}
+                      mode="date"
+                      display="default"
+                      onChange={(event, selectedDate) => {
+                        setShowStartPicker(Platform.OS === 'ios');
+                        if (event.type === 'set' || event.type === 'dismissed') {
+                            setShowStartPicker(false);
+                        }
+                        if (selectedDate && event.type === 'set') {
+                          updateSemesterStart(formatLocalDate(selectedDate));
+                        }
+                      }}
+                    />
+                  )}
+                </>
               )}
             </SettingRow>
 
             <SettingRow icon="stop-circle-outline" label="End Date" borderBottom={false} theme={theme}>
-              <TouchableOpacity onPress={() => setShowEndPicker(true)}>
-                <Text style={[styles.textInput, { color: semesterEnd ? theme.text : theme.textDim, marginTop: 4 }]}>
-                  {semesterEnd || 'Optional'}
-                </Text>
-              </TouchableOpacity>
-              {showEndPicker && (
-                <DateTimePicker
-                  value={semesterEnd ? new Date(semesterEnd) : new Date()}
-                  mode="date"
-                  display="default"
-                  onChange={(event, selectedDate) => {
-                    setShowEndPicker(Platform.OS === 'ios');
-                    if (event.type === 'set' || event.type === 'dismissed') {
-                        setShowEndPicker(false);
-                    }
-                    if (selectedDate && event.type === 'set') {
-                      updateSemesterEnd(selectedDate.toISOString().split('T')[0]);
-                    }
-                  }}
-                />
+              {Platform.OS === 'web' ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="date"
+                    value={semesterEnd || ''}
+                    onChange={(e) => updateSemesterEnd(e.target.value || '')}
+                    style={{
+                      backgroundColor: 'transparent',
+                      color: semesterEnd ? theme.text : theme.textDim,
+                      border: 'none',
+                      outline: 'none',
+                      fontSize: 15,
+                      fontFamily: 'inherit',
+                      textAlign: 'right',
+                      cursor: 'pointer',
+                      colorScheme: themeMode === 'light' ? 'light' : 'dark',
+                    }}
+                  />
+                  {!!semesterEnd && (
+                    <TouchableOpacity onPress={() => updateSemesterEnd('')} style={{ padding: 4 }}>
+                      <Ionicons name="close-circle" size={18} color={theme.textDim} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ) : (
+                <>
+                  <TouchableOpacity onPress={() => setShowEndPicker(true)}>
+                    <Text style={[styles.textInput, { color: semesterEnd ? theme.text : theme.textDim, marginTop: 4 }]}>
+                      {semesterEnd || 'Optional'}
+                    </Text>
+                  </TouchableOpacity>
+                  {showEndPicker && (
+                    <DateTimePicker
+                      value={parseLocalDateValue(semesterEnd)}
+                      mode="date"
+                      display="default"
+                      onChange={(event, selectedDate) => {
+                        setShowEndPicker(Platform.OS === 'ios');
+                        if (event.type === 'set' || event.type === 'dismissed') {
+                            setShowEndPicker(false);
+                        }
+                        if (selectedDate && event.type === 'set') {
+                          updateSemesterEnd(formatLocalDate(selectedDate));
+                        }
+                      }}
+                    />
+                  )}
+                </>
               )}
             </SettingRow>
 
@@ -279,7 +393,11 @@ export default function ProfileScreen() {
             
             <TouchableOpacity 
               style={[styles.settingRow, { paddingVertical: 18 }]}
-              onPress={() => setPasswordModalVisible(true)}
+              onPress={() => {
+                setPasswordFeedback({ type: '', text: '' });
+                setNewPassword('');
+                setPasswordModalVisible(true);
+              }}
             >
               <View style={styles.settingLabelContainer}>
                 <Ionicons name="key-outline" size={22} color={theme.textDim} style={styles.settingIcon} />
@@ -309,6 +427,23 @@ export default function ProfileScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>Pick Accent Color</Text>
+
+            <View style={styles.swatchRow}>
+              {ACCENT_PRESETS.map((c) => {
+                const selected = accentColor?.toLowerCase() === c.toLowerCase();
+                return (
+                  <TouchableOpacity
+                    key={c}
+                    onPress={() => updateAccent(c)}
+                    style={[
+                      styles.swatchCircle,
+                      { backgroundColor: c },
+                      selected && { borderWidth: 3, borderColor: theme.text }
+                    ]}
+                  />
+                );
+              })}
+            </View>
             
             <View style={styles.wheelWrapper}>
               <ColorPicker
@@ -354,20 +489,38 @@ export default function ProfileScreen() {
               onChangeText={setNewPassword}
             />
 
+            {!!passwordFeedback.text && (
+              <Text style={{
+                color: passwordFeedback.type === 'success' ? '#00cc66' : '#ff3333',
+                fontSize: 13,
+                fontWeight: '700',
+                textAlign: 'center',
+                marginBottom: 14,
+              }}>
+                {passwordFeedback.text}
+              </Text>
+            )}
+
             <TouchableOpacity 
               style={[styles.closeModalBtn, { backgroundColor: accentColor }]} 
               onPress={async () => {
                 if (newPassword.length < 6) {
-                  alert('Password must be at least 6 characters.');
+                  setPasswordFeedback({ type: 'error', text: 'Password must be at least 6 characters.' });
                   return;
                 }
                 const res = await changeUserPassword(newPassword);
                 if (res.success) {
-                  alert('Password updated successfully!');
-                  setPasswordModalVisible(false);
+                  setPasswordFeedback({ type: 'success', text: 'Password updated successfully!' });
                   setNewPassword('');
+                  setTimeout(() => {
+                    setPasswordModalVisible(false);
+                    setPasswordFeedback({ type: '', text: '' });
+                  }, 900);
                 } else {
-                  alert(res.error || 'Failed to update password. You may need to log out and log back in.');
+                  setPasswordFeedback({
+                    type: 'error',
+                    text: res.error || 'Failed to update password. You may need to log out and log back in.',
+                  });
                 }
               }}
             >
@@ -408,10 +561,19 @@ export default function ProfileScreen() {
                 keyboardType="number-pad"
                 maxLength={3}
                 value={priorPctInput}
-                onChangeText={setPriorPctInput}
+                onChangeText={(text) => {
+                  setPriorPctInput(text.replace(/[^0-9]/g, ''));
+                  if (priorError) setPriorError('');
+                }}
               />
               <Text style={{ color: accentColor, fontSize: 36, fontWeight: '900' }}>%</Text>
             </View>
+
+            {!!priorError && (
+              <Text style={{ color: '#ff3333', fontSize: 12, fontWeight: '700', textAlign: 'center', marginBottom: 12 }}>
+                {priorError}
+              </Text>
+            )}
 
             <View style={{ backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: 12, marginBottom: 20, alignItems: 'center' }}>
               <Text style={{ color: theme.textDim, fontWeight: '700', fontSize: 12 }}>
@@ -492,8 +654,10 @@ const styles = StyleSheet.create({
   // MODAL STYLES
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   modalContent: { padding: 30, paddingBottom: 50, borderTopLeftRadius: 32, borderTopRightRadius: 32, borderWidth: 1, borderBottomWidth: 0 },
-  modalTitle: { fontSize: 20, fontWeight: '800', marginBottom: 30, textAlign: 'center' },
-  wheelWrapper: { height: 300, paddingHorizontal: 10, marginBottom: 30 },
+  modalTitle: { fontSize: 20, fontWeight: '800', marginBottom: 20, textAlign: 'center' },
+  swatchRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 16 },
+  swatchCircle: { width: 32, height: 32, borderRadius: 16 },
+  wheelWrapper: { height: 280, paddingHorizontal: 10, marginBottom: 24 },
   closeModalBtn: { paddingVertical: 16, borderRadius: 24, alignItems: 'center' },
   closeModalText: { color: '#ffffff', fontSize: 16, fontWeight: '800' },
 });

@@ -59,6 +59,17 @@ export default function LoginScreen() {
     if (!name) { setErrorMessage('Please enter your name.'); return; }
     if (!signupEmail) { setErrorMessage('Please create a User ID.'); return; }
     if (!signupPassword || signupPassword.length < 6) { setErrorMessage('Password must be at least 6 characters.'); return; }
+    if (hasPriorAttendance) {
+      const pctNum = Number(priorPct);
+      if (!priorPct.trim() || isNaN(pctNum) || pctNum < 0 || pctNum > 100) {
+        setErrorMessage('Please enter a valid current attendance % (0–100).');
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(semesterStartInput.trim())) {
+        setErrorMessage('Please enter Semester Start Date in YYYY-MM-DD format.');
+        return;
+      }
+    }
     setIsLoading(true);
     
     // Ensure the ID is valid for Firebase by adding a dummy domain if none is provided
@@ -123,6 +134,8 @@ export default function LoginScreen() {
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry={!showPassword}
+                  returnKeyType="go"
+                  onSubmitEditing={handleLogin}
                 />
                 <TouchableOpacity onPress={() => setShowPassword(p => !p)} style={styles.eyeBtn}>
                   <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={theme.textDim} />
