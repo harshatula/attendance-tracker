@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local IDE, preview, and backup files
+.idea/
+web-preview/
+*_c336357.js

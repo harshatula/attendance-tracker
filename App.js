@@ -1,5 +1,6 @@
-import React, { useContext } from 'react';
-import { StyleSheet, View, ActivityIndicator, Text, Dimensions } from 'react-native';
+import React, { useContext, useEffect, useRef } from 'react';
+import { StyleSheet, View, ActivityIndicator, Text, Dimensions, DeviceEventEmitter, TouchableOpacity } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -12,6 +13,8 @@ import HomeScreen from './src/screens/DashboardScreen';
 import ScheduleScreen from './src/screens/ScheduleScreen';
 import StatsScreen from './src/screens/StatsScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
+import BunkedDetailsScreen from './src/screens/BunkedDetailsScreen';
+import AttendanceHistoryScreen from './src/screens/AttendanceHistoryScreen';
 
 const { width } = Dimensions.get('window');
 
@@ -25,39 +28,114 @@ const TAB_CONFIG = {
   Settings:  { active: 'settings',  inactive: 'settings-outline'  },
 };
 
-function TabIcon({ routeName, focused, color }) {
-  const iconName = focused ? TAB_CONFIG[routeName].active : TAB_CONFIG[routeName].inactive;
+function CustomTabBar({ state, descriptors, navigation, theme, accentColor, themeMode }) {
+  const renderTab = (route, index) => {
+    const isFocused = state.index === index;
+    const { options } = descriptors[route.key];
+    
+    const onPress = () => {
+      const event = navigation.emit({
+        type: 'tabPress',
+        target: route.key,
+        canPreventDefault: true,
+      });
+
+      if (!isFocused && !event.defaultPrevented) {
+        navigation.navigate(route.name);
+      }
+    };
+
+    const color = isFocused ? accentColor : theme.textDim;
+    const iconName = isFocused ? TAB_CONFIG[route.name].active : TAB_CONFIG[route.name].inactive;
+
+    return (
+      <TouchableOpacity 
+        key={route.key} 
+        onPress={onPress} 
+        style={styles.pillTabBtn}
+        activeOpacity={0.7}
+      >
+        <View style={styles.tabInner}>
+          {isFocused && (
+            <BlurView 
+              intensity={50} 
+              tint={themeMode === 'light' ? 'light' : 'dark'} 
+              style={[StyleSheet.absoluteFill, { borderRadius: 30 }]} 
+            />
+          )}
+          {isFocused && (
+            <View style={[
+              StyleSheet.absoluteFill, 
+              { 
+                backgroundColor: accentColor, 
+                opacity: 0.15, 
+                borderRadius: 30,
+              }
+            ]} />
+          )}
+          {isFocused && (
+            <View style={[
+              StyleSheet.absoluteFill, 
+              { 
+                borderRadius: 30,
+                borderWidth: 1,
+                borderColor: themeMode === 'light' ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.15)', 
+              }
+            ]} />
+          )}
+          <Ionicons name={iconName} size={22} color={color} />
+          <Text style={[styles.label, { color }]} numberOfLines={1}>
+            {route.name}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   return (
-    <View style={styles.iconContainer}>
-      <Ionicons name={iconName} size={22} color={color} />
-      
-      <Text style={[styles.label, { color }]} numberOfLines={1}>
-        {routeName}
-      </Text>
-      
-      <View style={[styles.underline, { opacity: focused ? 1 : 0 }]} />
+    <View style={styles.customTabBarContainer}>
+      <View style={styles.shadowWrapper}>
+        <BlurView intensity={80} tint={themeMode === 'light' ? 'light' : 'dark'} style={styles.mainPill}>
+          {state.routes.map((route, index) => renderTab(route, index))}
+        </BlurView>
+      </View>
     </View>
   );
 }
 
 function TabNavigator() {
+  const { theme, accentColor, themeMode } = useContext(AppContext);
+  const navRef = useRef(null);
+
+  // Listen for widget deep-link tab events emitted from MainActivity
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('widgetTabPress', (event) => {
+      const tab = event?.tab;
+      if (tab && navRef.current) {
+        navRef.current.navigate(tab);
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
+      ref={navRef}
+      tabBar={(props) => <CustomTabBar {...props} theme={theme} accentColor={accentColor} themeMode={themeMode} />}
+      screenOptions={{
         headerShown: false,
-        tabBarShowLabel: false,
-        tabBarActiveTintColor: '#F472B6', 
-        tabBarInactiveTintColor: '#94A3B8', 
-        tabBarStyle: styles.tabBar,
-        tabBarItemStyle: styles.tabBarItem,
-        tabBarIcon: ({ focused, color }) => (
-          <TabIcon routeName={route.name} focused={focused} color={color} />
-        ),
-      })}
+      }}
     >
       <Tab.Screen name="Home"      component={HomeScreen}     />
-      <Tab.Screen name="Timetable" component={ScheduleScreen} />
+      <Tab.Screen 
+        name="Timetable" 
+        component={ScheduleScreen} 
+        listeners={{
+          tabPress: (e) => {
+            DeviceEventEmitter.emit('scrollToToday');
+          },
+        }}
+      />
       <Tab.Screen name="Analysis"  component={StatsScreen}    />
       <Tab.Screen name="Settings"  component={ProfileScreen}  />
     </Tab.Navigator>
@@ -81,7 +159,11 @@ function AppRouter() {
       {isFirstLaunch ? (
         <Stack.Screen name="Login" component={LoginScreen} />
       ) : (
-        <Stack.Screen name="Main" component={TabNavigator} />
+        <>
+          <Stack.Screen name="Main" component={TabNavigator} />
+          <Stack.Screen name="BunkedDetails" component={BunkedDetailsScreen} />
+          <Stack.Screen name="AttendanceHistory" component={AttendanceHistoryScreen} />
+        </>
       )}
     </Stack.Navigator>
   );
@@ -101,45 +183,55 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  tabBar: {
+  customTabBarContainer: {
     position: 'absolute',
     bottom: 30,
-    left: (width - 260) / 2,   
-    right: (width - 260) / 2,
-    height: 58,
-    backgroundColor: '#1A1A22',
-    borderRadius: 30,
-    borderTopWidth: 0,
-    elevation: 12,
+    left: 20,
+    right: 20,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 0,
+  },
+  shadowWrapper: {
+    alignSelf: 'center',
+    height: 70,
+    borderRadius: 35,
+    elevation: 15,
     shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
-    paddingBottom: 0,
-    paddingTop: 0,
+    shadowOpacity: 0.25,
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 20,
   },
-  tabBarItem: {
+  mainPill: {
+    flex: 1,
+    flexDirection: 'row',
+    borderRadius: 35,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(150,150,150,0.3)',
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 8,
   },
-  iconContainer: {
+  pillTabBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 44,   
-    paddingTop: 12,
+    paddingHorizontal: 4,
+  },
+  tabInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 30,
+    minWidth: 70,
   },
   label: {
-    fontSize: 10, 
-    marginTop: 3,
-    fontWeight: '600',
-    letterSpacing: 0.3, 
-  },
-  underline: {
-    marginTop: 5, 
-    width: 18,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: '#F472B6',
+    fontSize: 11,
+    marginTop: 4,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   loader: {
     flex: 1,

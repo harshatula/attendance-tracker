@@ -1,10 +1,10 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { initializeAuth, getReactNativePersistence, getAuth } from 'firebase/auth';
 import { initializeFirestore } from "firebase/firestore";
 import { getAnalytics, isSupported } from "firebase/analytics";
-import { initializeAuth, getReactNativePersistence } from 'firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
-// Your exact web app's Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyCjFJ34I20X2kr1c9jjrX3LZ-vimpU8Xew",
   authDomain: "attendance-d2e4f.firebaseapp.com",
@@ -15,7 +15,6 @@ const firebaseConfig = {
   measurementId: "G-FCX9J8SFK2"
 };
 
-// 👇 THE FIX: Prevent duplicate app initialization during Fast Refresh
 let app;
 if (getApps().length === 0) {
   app = initializeApp(firebaseConfig);
@@ -23,13 +22,31 @@ if (getApps().length === 0) {
   app = getApp();
 }
 
-// Export Auth so your context can use it
-export const auth = initializeAuth(app);
+let auth;
+try {
+  if (Platform.OS === 'web') {
+    auth = getAuth(app);
+  } else {
+    auth = initializeAuth(app, {
+      persistence: getReactNativePersistence(AsyncStorage)
+    });
+  }
+} catch (error) {
+  auth = getAuth(app); // fallback if already initialized during Fast Refresh
+}
+
+export { auth };
 
 // 👇 THE MASTER FIX FOR ANDROID EMULATORS (Bypasses the WebSocket block)
-export const db = initializeFirestore(app, {
-  experimentalForceLongPolling: true,
-});
+let db;
+if (Platform.OS === 'android') {
+  db = initializeFirestore(app, {
+    experimentalForceLongPolling: true,
+  });
+} else {
+  db = initializeFirestore(app, {});
+}
+export { db };
 
 // Safely initialize analytics only if the device supports it
 isSupported().then((supported) => {

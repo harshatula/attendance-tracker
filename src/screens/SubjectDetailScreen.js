@@ -12,7 +12,8 @@ export default function SubjectDetailScreen({ route, navigation }) {
   const [note, setNote] = useState('');
   const [isSaved, setIsSaved] = useState(false);
 
-  const pctIfBunked = conducted === 0 ? 0 : (attended / (conducted + 1)) * 100;
+  const weight = subjectName.toUpperCase().includes('LAB') ? 2 : 1;
+  const pctIfBunked = conducted === 0 ? 0 : (attended / (conducted + weight)) * 100;
   const isSafeToBunk = pctIfBunked >= target;
 
   const statusColor = isSafeToBunk ? accentColor : '#ff3333';

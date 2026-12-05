@@ -2,31 +2,11 @@ import React, { useContext, useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { useNavigation } from '@react-navigation/native';
 import { AppContext } from '../context/AppContext';
+import { SCHEDULES, DEFAULT_SECTION } from '../config/schedules';
 
 const { width } = Dimensions.get('window');
-
-// The new V Semester Timetable Data embedded to map specific class IDs to Subject Names
-const WEEKLY_SCHEDULE = {
-  Mon: [
-    { id: 'm1', subject: 'OS' }, { id: 'm2', subject: 'VI / DE LAB' }, { id: 'm3', subject: 'AJP LAB' }, { id: 'm4', subject: 'STUDENT ACTIVITIES' }
-  ],
-  Tue: [
-    { id: 't1', subject: 'AJP' }, { id: 't2', subject: 'ATCD' }, { id: 't3', subject: 'CN' }, { id: 't4', subject: 'DWDM' }, { id: 't5', subject: 'ENT / IIOT' }, { id: 't6', subject: 'STUDENT ACTIVITIES' }
-  ],
-  Wed: [
-    { id: 'w1', subject: 'T&P' }, { id: 'w2', subject: 'DWDM' }, { id: 'w3', subject: 'AJP' }, { id: 'w4', subject: 'CODING TRAINING' }, { id: 'w5', subject: 'STUDENT ACTIVITIES' }
-  ],
-  Thu: [
-    { id: 'th1', subject: 'CN' }, { id: 'th2', subject: 'ATCD' }, { id: 'th3', subject: 'OS' }, { id: 'th4', subject: 'AJP' }, { id: 'th5', subject: 'ENT / IIOT' }, { id: 'th6', subject: 'STUDENT ACTIVITIES' }
-  ],
-  Fri: [
-    { id: 'f1', subject: 'ENT / IIOT' }, { id: 'f2', subject: 'ATCD' }, { id: 'f3', subject: 'DWDM' }, { id: 'f4', subject: 'OS' }, { id: 'f5', subject: 'CN' }, { id: 'f6', subject: 'STUDENT ACTIVITIES' }
-  ],
-  Sat: [
-    { id: 's1', subject: 'STUDENT CERTIFICATIONS / ACTIVITIES' }, { id: 's2', subject: 'STUDENT CERTIFICATIONS / ACTIVITIES' }
-  ]
-};
 
 export default function StatsScreen() {
   const { 
@@ -34,8 +14,13 @@ export default function StatsScreen() {
     accentColor, 
     themeMode,
     markedClasses,
-    target 
+    target,
+    semesterName,
+    section,
+    initialAttended,
+    initialConducted,
   } = useContext(AppContext);
+  const navigation = useNavigation();
 
   const [selectedMonths, setSelectedMonths] = useState([]);
 
@@ -59,46 +44,58 @@ export default function StatsScreen() {
     );
   };
 
-  // 3. Overall Stats & Subject-Specific Stats Logic
-  const { stats, subjectStats } = useMemo(() => {
+  const { stats, subjectStats, currentStreak } = useMemo(() => {
     const isFiltered = selectedMonths.length > 0;
     let attended = 0;
     let conducted = 0;
     const subStats = {};
 
     Object.entries(markedClasses).forEach(([key, status]) => {
-      const dateStr = key.split('_')[0];
-      const itemId = key.split('_')[1];
+      const parts = key.split('_');
+      const dateStr = parts[0];
+      const itemId = parts.slice(1).join('_');
       const date = new Date(dateStr);
       const monthYear = `${date.toLocaleString('default', { month: 'short' })} ${date.getFullYear()}`;
 
       if (!isFiltered || selectedMonths.includes(monthYear)) {
-        conducted++;
-        if (status === 'attended') attended++;
-
-        // Map the ID to the specific Subject from the new timetable
+        let weight = 1;
         let subjectName = 'General Class';
-        for (const day in WEEKLY_SCHEDULE) {
-          const session = WEEKLY_SCHEDULE[day].find(s => s.id === itemId);
-          if (session) {
-            subjectName = session.subject;
-            break;
+        
+        const userSchedule = SCHEDULES[section || DEFAULT_SECTION] || SCHEDULES.B;
+        if (userSchedule) {
+          for (const day in userSchedule) {
+            const session = userSchedule[day].find(s => s.id === itemId);
+            if (session) {
+              subjectName = session.subject;
+              weight = session.type === 'Lab' ? 2 : 1;
+              break;
+            }
           }
         }
 
+        conducted += weight;
+        if (status === 'attended') attended += weight;
+
         if (!subStats[subjectName]) subStats[subjectName] = { attended: 0, conducted: 0 };
-        subStats[subjectName].conducted++;
-        if (status === 'attended') subStats[subjectName].attended++;
+        subStats[subjectName].conducted += weight;
+        if (status === 'attended') subStats[subjectName].attended += weight;
       }
     });
 
-    const percentage = conducted === 0 ? 0 : ((attended / conducted) * 100);
+    // Add prior attendance offset ONLY when:
+    //  - No month filter is active (showing the full semester overview), AND
+    //  - The user actually entered prior attendance (initialConducted > 0)
+    const hasPrior = !isFiltered && (initialConducted || 0) > 0;
+    const finalAttended = hasPrior ? attended + initialAttended : attended;
+    const finalConducted = hasPrior ? conducted + initialConducted : conducted;
+
+    const percentage = finalConducted === 0 ? 0 : ((finalAttended / finalConducted) * 100);
     
     // Calculate Classes Needed
     let classesNeeded = 0;
     if (percentage < target) {
       const t = target / 100;
-      classesNeeded = Math.max(0, Math.ceil((t * conducted - attended) / (1 - t)));
+      classesNeeded = Math.max(0, Math.ceil((t * finalConducted - finalAttended) / (1 - t)));
     }
 
     // Convert subject stats to a sorted array
@@ -111,13 +108,45 @@ export default function StatsScreen() {
       };
     }).sort((a, b) => b.percentage - a.percentage); // Sort highest to lowest
 
+    // 4. Calculate Current Streak
+    // Group marked classes by date
+    const classesByDate = {};
+    Object.entries(markedClasses).forEach(([key, status]) => {
+      const dateStr = key.split('_')[0];
+      if (!classesByDate[dateStr]) classesByDate[dateStr] = [];
+      classesByDate[dateStr].push(status);
+    });
+
+    // Sort dates descending (most recent first)
+    const sortedDates = Object.keys(classesByDate)
+      .filter(date => new Date(date).setHours(0,0,0,0) <= new Date().setHours(0,0,0,0))
+      .sort((a, b) => new Date(b) - new Date(a));
+
+    let currentStreak = 0;
+    for (const date of sortedDates) {
+      const statuses = classesByDate[date];
+      if (statuses.includes('absent')) {
+        break; // Streak broken
+      }
+      if (statuses.includes('attended')) {
+        currentStreak++;
+      }
+    }
+
     return { 
-      stats: { attended, conducted, missed: conducted - attended, percentage, classesNeeded },
-      subjectStats: subjectArray
+      stats: { attended: finalAttended, conducted: finalConducted, missed: finalConducted - finalAttended, percentage, classesNeeded },
+      subjectStats: subjectArray,
+      currentStreak
     };
-  }, [markedClasses, selectedMonths, target]);
+  }, [markedClasses, selectedMonths, target, section, initialAttended, initialConducted]);
 
   const isDanger = stats.percentage < target && stats.conducted > 0;
+
+  let safeBunks = 0;
+  if (stats.conducted > 0 && stats.percentage >= target) {
+    safeBunks = Math.floor((stats.attended / (target / 100)) - stats.conducted);
+  }
+
   const progressWidth = stats.conducted === 0 ? 0 : (Math.min(stats.percentage, 100) / 100) * (width - 48);
   const targetLinePosition = (target / 100) * (width - 48);
 
@@ -127,6 +156,12 @@ export default function StatsScreen() {
       
       <View style={styles.header}>
         <Text style={[styles.headerTitle, { color: theme.text }]}>Analytics.</Text>
+        <View style={[styles.streakBadge, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Text style={styles.streakEmoji}>🔥</Text>
+          <Text style={[styles.streakText, { color: theme.text }]}>
+            {stats.conducted === 0 ? 0 : currentStreak} Day Streak
+          </Text>
+        </View>
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -154,7 +189,7 @@ export default function StatsScreen() {
             {stats.percentage.toFixed(1)}%
           </Text>
           <Text style={[styles.heroSub, { color: theme.textDim }]}>
-            {selectedMonths.length > 0 ? 'SELECTED PERIOD' : 'OVERALL ATTENDANCE'}
+            {selectedMonths.length > 0 ? 'SELECTED PERIOD' : `${(semesterName || 'OVERALL').toUpperCase()} ATTENDANCE`}
           </Text>
         </View>
 
@@ -184,10 +219,14 @@ export default function StatsScreen() {
             <Text style={[styles.cardValue, { color: accentColor }]}>{stats.attended}</Text>
             <Text style={[styles.cardLabel, { color: theme.textDim }]}>ATTENDED</Text>
           </View>
-          <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          <TouchableOpacity 
+            style={[styles.card, { backgroundColor: theme.surface }]}
+            onPress={() => navigation.navigate('BunkedDetails')}
+            activeOpacity={0.7}
+          >
             <Text style={[styles.cardValue, { color: '#ff3333' }]}>{stats.missed}</Text>
             <Text style={[styles.cardLabel, { color: theme.textDim }]}>BUNKED</Text>
-          </View>
+          </TouchableOpacity>
           <View style={[styles.card, { backgroundColor: theme.surface }]}>
             <Text style={[styles.cardValue, { color: isDanger ? '#ff3333' : theme.text }]}>
               {isDanger ? stats.classesNeeded : '0'}
@@ -196,18 +235,27 @@ export default function StatsScreen() {
           </View>
         </View>
 
-        <View style={[styles.statusBanner, { backgroundColor: isDanger ? theme.dangerBG : theme.surface, borderColor: isDanger ? '#ff3333' : theme.border }]}>
-          <Text style={[styles.statusTitle, { color: isDanger ? '#ff3333' : accentColor }]}>
-            {isDanger ? 'STATUS: CRITICAL' : 'STATUS: SAFE'}
+        <View style={[styles.statusBanner, { backgroundColor: isDanger ? theme.dangerBG : 'rgba(0, 204, 102, 0.05)', borderColor: isDanger ? '#ff3333' : '#00cc66' }]}>
+          <Text style={[styles.statusTitle, { color: isDanger ? '#ff3333' : '#00cc66' }]}>
+            {isDanger ? '⚠️ CRITICAL ZONE' : '🏦 BUNKING BANK'}
           </Text>
-          <Text style={[styles.statusText, { color: theme.text }]}>
-            {isDanger 
-              ? `You are currently dropping below your ${target}% threshold. You must attend the next ${stats.classesNeeded} classes consecutively to recover.` 
-              : `You are maintaining your target well for this period. Keep up the momentum!`}
-          </Text>
+          {isDanger ? (
+            <Text style={[styles.statusText, { color: theme.text }]}>
+              You are currently dropping below your {target}% threshold. You must attend the next <Text style={{fontWeight: '900', color: '#ff3333'}}>{stats.classesNeeded}</Text> classes consecutively to recover.
+            </Text>
+          ) : (
+            <View>
+              <Text style={{ fontFamily: 'BebasNeue', fontSize: 32, color: '#00cc66', marginBottom: 12, marginTop: -4 }}>
+                {safeBunks} <Text style={{ fontSize: 14, fontFamily: 'System', fontWeight: '800', color: theme.text, letterSpacing: 1 }}>AVAILABLE CLASSES</Text>
+              </Text>
+              <Text style={[styles.statusText, { color: theme.text }]}>
+                You have a surplus! You can safely bunk {safeBunks} consecutive classes right now without falling below {target}%.
+              </Text>
+            </View>
+          )}
         </View>
 
-        {/* New Subject Breakdown Section based on the updated V Semester Timetable */}
+        {/* Subject Breakdown Section based on the Sem VI CSM-B Timetable */}
         {subjectStats.length > 0 && (
           <View style={styles.subjectBreakdownContainer}>
             <Text style={[styles.sectionTitle, { color: theme.textDim, marginBottom: 15 }]}>SUBJECT BREAKDOWN</Text>
@@ -233,6 +281,24 @@ export default function StatsScreen() {
           </View>
         )}
 
+        {/* History Button */}
+        <TouchableOpacity
+          style={[
+            styles.historyBtn,
+            { borderColor: accentColor, backgroundColor: `${accentColor}12` }
+          ]}
+          onPress={() => navigation.navigate('AttendanceHistory')}
+          activeOpacity={0.75}
+        >
+          <View style={styles.historyBtnInner}>
+            <View>
+              <Text style={[styles.historyBtnTitle, { color: accentColor }]}>📋  DAY-BY-DAY HISTORY</Text>
+              <Text style={[styles.historyBtnSub, { color: theme.textDim }]}>View all past attendance records</Text>
+            </View>
+            <Text style={{ color: accentColor, fontSize: 22 }}>›</Text>
+          </View>
+        </TouchableOpacity>
+
         <View style={{ height: 100 }} />
       </ScrollView>
     </SafeAreaView>
@@ -241,8 +307,26 @@ export default function StatsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { paddingHorizontal: 24, paddingBottom: 10, paddingTop: 10 },
+  header: { 
+    paddingHorizontal: 24, 
+    paddingBottom: 10, 
+    paddingTop: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
   headerTitle: { fontFamily: 'BebasNeue', fontSize: 48, letterSpacing: 1 },
+  streakBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 6,
+  },
+  streakEmoji: { fontSize: 16 },
+  streakText: { fontSize: 13, fontWeight: '800' },
   content: { flex: 1, paddingHorizontal: 24, paddingTop: 20 },
   sectionTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 1 },
   monthScroll: { marginBottom: 30, flexGrow: 0 },
@@ -273,5 +357,29 @@ const styles = StyleSheet.create({
   subjectPct: { fontSize: 18, fontWeight: '900', fontFamily: 'BebasNeue', letterSpacing: 1 },
   subjectSubtext: { fontSize: 12, marginBottom: 12 },
   miniTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  miniFill: { height: '100%', borderRadius: 3 }
+  miniFill: { height: '100%', borderRadius: 3 },
+
+  historyBtn: {
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 16,
+    overflow: 'hidden',
+  },
+  historyBtnInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 18,
+    paddingHorizontal: 22,
+  },
+  historyBtnTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    marginBottom: 4,
+  },
+  historyBtnSub: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
 });

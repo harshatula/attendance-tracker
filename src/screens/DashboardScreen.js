@@ -76,19 +76,7 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* SYSTEM STATUS */}
-        <Text style={[styles.sectionTitle, { color: currentTheme.textDim, marginTop: 20 }]}>SYSTEM STATUS</Text>
-        
-        <View style={[styles.statusCard, { backgroundColor: currentTheme.surface }]}>
-            <View style={styles.statusRow}>
-               <View style={[styles.statusDot, { backgroundColor: activeAccent }]} />
-               <Text style={[styles.statusText, { color: currentTheme.text }]}>Cloud Sync Active</Text>
-            </View>
-            <View style={styles.statusRow}>
-               <View style={[styles.statusDot, { backgroundColor: '#00cc66' }]} />
-               <Text style={[styles.statusText, { color: currentTheme.text }]}>Database Connected</Text>
-            </View>
-        </View>
+
 
         <View style={{ height: 100 }} />
       </ScrollView>
@@ -110,8 +98,4 @@ const styles = StyleSheet.create({
   insightBanner: { padding: 20, borderRadius: 20, borderWidth: 1, marginBottom: 20 },
   insightTitle: { fontFamily: 'BebasNeue', fontSize: 26, letterSpacing: 1, marginBottom: 8 },
   insightText: { fontSize: 15, fontWeight: '600', lineHeight: 22 },
-  statusCard: { padding: 20, borderRadius: 20, gap: 12 },
-  statusRow: { flexDirection: 'row', alignItems: 'center' },
-  statusDot: { width: 10, height: 10, borderRadius: 5, marginRight: 12 },
-  statusText: { fontSize: 14, fontWeight: '700' },
 });
