@@ -93,7 +93,7 @@ function CustomTabBar({ state, descriptors, navigation, theme, accentColor, them
   };
 
   return (
-    <View style={styles.customTabBarContainer}>
+    <View style={styles.customTabBarContainer} pointerEvents="box-none">
       <View style={styles.shadowWrapper}>
         <BlurView intensity={80} tint={themeMode === 'light' ? 'light' : 'dark'} style={styles.mainPill}>
           {state.routes.map((route, index) => renderTab(route, index))}

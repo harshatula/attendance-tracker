@@ -1,5 +1,5 @@
 import React, { useState, useContext, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, FlatList, Dimensions, Platform, Modal, TextInput, DeviceEventEmitter, Animated, Easing, LayoutAnimation, UIManager } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, FlatList, useWindowDimensions, Platform, Modal, TextInput, DeviceEventEmitter, Animated, Easing, LayoutAnimation, UIManager } from 'react-native';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -11,7 +11,6 @@ import { StatusBar } from 'expo-status-bar';
 import { AppContext } from '../context/AppContext'; 
 import { SCHEDULES, ALL_SUBJECTS, DEFAULT_SECTION, DEFAULT_SEMESTER_START } from '../config/schedules';
 
-const { width } = Dimensions.get('window');
 const DAY_BOX_WIDTH = 65; // Thinner day box
 const DAY_BOX_MARGIN = 10;
 const TOTAL_DAY_ITEM_WIDTH = DAY_BOX_WIDTH + DAY_BOX_MARGIN;
@@ -191,6 +190,7 @@ export default function ScheduleScreenWithErrorBoundary() {
 }
 
 function ScheduleScreen({ navigation }) {
+  const { width } = useWindowDimensions();
   const { 
     target, overallAttendance, attended, conducted, classesNeeded, 
     theme, accentColor, themeMode,
@@ -428,8 +428,12 @@ function ScheduleScreen({ navigation }) {
     }
 
     return (
-      <View style={{ width: width }}>
-        <ScrollView style={styles.timelineContainer} showsVerticalScrollIndicator={false}>
+      <View style={{ width: width, height: '100%', flex: 1, overflow: 'hidden' }}>
+        <ScrollView
+          style={styles.timelineContainer}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 260 }}
+          showsVerticalScrollIndicator={Platform.OS === 'web'}
+        >
           
           {/* Daily Holiday Configuration Tool */}
           <View style={[styles.satConfigCard, { backgroundColor: theme.surface }]}>
@@ -589,11 +593,10 @@ function ScheduleScreen({ navigation }) {
               );
             })
           )}
-          <View style={{ height: 260 }} />
         </ScrollView>
       </View>
     );
-  }, [target, attended, conducted, classesNeeded, theme, accentColor, showSafeToBunk, markedClasses, dailyConfigs, updateDailyConfigs, saturdaySchedule, customTimetable, subjectNotes, section]);
+  }, [width, target, attended, conducted, classesNeeded, theme, accentColor, showSafeToBunk, markedClasses, dailyConfigs, updateDailyConfigs, saturdaySchedule, customTimetable, subjectNotes, section]);
 
   if (semesterDates.length === 0) return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
@@ -624,6 +627,8 @@ function ScheduleScreen({ navigation }) {
       </View>
       <FlatList
         ref={mainScrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ height: '100%' }}
         data={semesterDates}
         extraData={markedClasses}
         horizontal
@@ -712,7 +717,7 @@ function ScheduleScreen({ navigation }) {
               <>
                 <Text style={[styles.inputLabel, { color: theme.textDim }]}>SELECT NEW SUBJECT</Text>
                 <View style={{ maxHeight: 450, marginBottom: 20 }}>
-                  <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
+                  <ScrollView style={{ maxHeight: 450, flexGrow: 0 }} showsVerticalScrollIndicator={Platform.OS === 'web'} contentContainerStyle={{ paddingBottom: 10 }}>
                     <View style={{ flexDirection: 'column' }}>
                       {ALL_SUBJECTS.map((sub, idx) => (
                         <TouchableOpacity 
@@ -756,7 +761,7 @@ function ScheduleScreen({ navigation }) {
               <>
                 <Text style={[styles.inputLabel, { color: theme.textDim, marginBottom: 8 }]}>NOTES FOR {tempSubject}</Text>
                 <View style={{ maxHeight: 200, marginBottom: 12 }}>
-                  <ScrollView showsVerticalScrollIndicator={true} contentContainerStyle={{ paddingBottom: 10 }}>
+                  <ScrollView style={{ maxHeight: 200, flexGrow: 0 }} showsVerticalScrollIndicator={true} contentContainerStyle={{ paddingBottom: 10 }}>
                     {(() => {
                       const existing = subjectNotes[activeClassKey];
                       const notesArray = Array.isArray(existing) ? existing : (existing ? [existing] : []);

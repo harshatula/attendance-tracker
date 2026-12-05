@@ -29,7 +29,7 @@ const TAB_CONFIG = {
 function HistoryTabBar({ theme, accentColor, themeMode, onTabPress }) {
   const TABS = ['Home', 'Timetable', 'Analysis', 'Settings'];
   return (
-    <View style={styles.tabBarContainer}>
+    <View style={styles.tabBarContainer} pointerEvents="box-none">
       <View style={styles.shadowWrapper}>
         <BlurView
           intensity={80}
