@@ -222,8 +222,12 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </SettingRow>
 
-            <SettingRow icon="calendar-outline" label="Saturday Mirrors" borderBottom={false} theme={theme}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 5 }}>
+            <View style={styles.saturdayRow}>
+              <View style={styles.settingLabelContainer}>
+                <Ionicons name="calendar-outline" size={22} color={theme.textDim} style={styles.settingIcon} />
+                <Text style={[styles.settingLabel, { color: theme.text }]}>Saturday Mirrors</Text>
+              </View>
+              <View style={styles.saturdayPillsWrap}>
                 {SATURDAY_OPTIONS.map((day) => {
                   const isActive = saturdaySchedule === day;
                   return (
@@ -231,7 +235,7 @@ export default function ProfileScreen() {
                       key={day}
                       style={[
                         styles.satPill,
-                        { backgroundColor: isActive ? accentColor : 'transparent' }
+                        { marginLeft: 0, backgroundColor: isActive ? accentColor : theme.background }
                       ]}
                       onPress={() => updateSaturdaySchedule(day)}
                     >
@@ -244,8 +248,8 @@ export default function ProfileScreen() {
                     </TouchableOpacity>
                   );
                 })}
-              </ScrollView>
-            </SettingRow>
+              </View>
+            </View>
 
           </View>
 
@@ -682,12 +686,14 @@ const styles = StyleSheet.create({
   settingsBlock: { borderRadius: 24, overflow: 'hidden', marginBottom: 32 },
 
   settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 16 },
-  settingLabelContainer: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  settingLabelContainer: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, marginRight: 12 },
   settingIcon: { marginRight: 14 },
   settingLabel: { fontSize: 16, fontWeight: '500' },
-  settingContent: { flex: 1, alignItems: 'flex-end', justifyContent: 'center' },
+  settingContent: { flex: 1, minWidth: 0, alignItems: 'flex-end', justifyContent: 'center', overflow: 'hidden' },
+  saturdayRow: { paddingVertical: 14, paddingHorizontal: 16 },
+  saturdayPillsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
 
-  textInput: { fontSize: 16, textAlign: 'right', padding: 0, minWidth: 100, paddingVertical: 4 },
+  textInput: { fontSize: 16, textAlign: 'right', padding: 0, width: '100%', paddingVertical: 4 },
 
   satPill: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, marginLeft: 8 },
   satPillText: { fontSize: 13, fontWeight: '600' },
