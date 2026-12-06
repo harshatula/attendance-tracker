@@ -121,13 +121,6 @@ export const AppProvider = ({ children }) => {
             setThemeMode(data.themeMode || 'dark');
             setAccentColor(data.accentColor || '#ff3333');
             setSaturdaySchedule(data.saturdaySchedule || 'Holiday');
-            const customRes = pruneBeforeSemesterStart(data.customTimetable || {}, resolvedSemStart);
-            const notesRes = pruneBeforeSemesterStart(data.subjectNotes || {}, resolvedSemStart);
-            const dailyRes = pruneBeforeSemesterStart(data.dailyConfigs || {}, resolvedSemStart);
-
-            setCustomTimetable(customRes.cleaned);
-            setSubjectNotes(notesRes.cleaned);
-            setDailyConfigs(dailyRes.cleaned);
             const isLegacySemV =
               data.semesterName === 'Semester V' ||
               data.semesterStart === '2026-06-22' ||
@@ -136,6 +129,15 @@ export const AppProvider = ({ children }) => {
             const resolvedSemStart = isLegacySemV ? DEFAULT_SEMESTER_START : (data.semesterStart || DEFAULT_SEMESTER_START);
             const resolvedInitAttended = isLegacySemV ? 0 : (data.initialAttended || 0);
             const resolvedInitConducted = isLegacySemV ? 0 : (data.initialConducted || 0);
+
+            const customRes = pruneBeforeSemesterStart(data.customTimetable || {}, resolvedSemStart);
+            const notesRes = pruneBeforeSemesterStart(data.subjectNotes || {}, resolvedSemStart);
+            const dailyRes = pruneBeforeSemesterStart(data.dailyConfigs || {}, resolvedSemStart);
+
+            setCustomTimetable(customRes.cleaned);
+            setSubjectNotes(notesRes.cleaned);
+            setDailyConfigs(dailyRes.cleaned);
+            dailyConfigsRef.current = dailyRes.cleaned;
 
             setSemesterName(resolvedSemName);
             setSemesterStart(resolvedSemStart);
@@ -270,6 +272,12 @@ export const AppProvider = ({ children }) => {
 
       await setDoc(doc(db, 'users', userCredential.user.uid), defaultData, { merge: true });
 
+      markedClassesRef.current = {};
+      dailyConfigsRef.current = {};
+      setMarkedClasses({});
+      setCustomTimetable({});
+      setSubjectNotes({});
+      setDailyConfigs({});
       setUserName(defaultData.name);
       setTarget(defaultData.target);
       setSection(defaultData.section);
@@ -308,6 +316,8 @@ export const AppProvider = ({ children }) => {
   const logout = async () => {
     try {
       await signOut(auth);
+      markedClassesRef.current = {};
+      dailyConfigsRef.current = {};
       setUserName('Student'); setAttended(0); setConducted(0); setMarkedClasses({}); setCustomTimetable({}); setSubjectNotes({}); setDailyConfigs({});
       setSemesterName(DEFAULT_SEMESTER_NAME); setSemesterStart(DEFAULT_SEMESTER_START); setSemesterEnd(''); setSection(DEFAULT_SECTION);
       setInitialAttended(0); setInitialConducted(0);
