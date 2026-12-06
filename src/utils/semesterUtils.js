@@ -30,3 +30,28 @@ export const isDateInSemester = (dateStr, semesterStart, semesterEnd) => {
   if (isNaN(classDate.getTime())) return false;
   return classDate >= startObj && classDate <= endObj;
 };
+
+/**
+ * Removes any date-keyed entries strictly earlier than semesterStart.
+ * Supports keys formatted as "YYYY-MM-DD" or "YYYY-MM-DD_itemId".
+ */
+export const pruneBeforeSemesterStart = (mapObj, semesterStart) => {
+  const source = mapObj || {};
+  const startObj = parseLocalDate(semesterStart || DEFAULT_SEMESTER_START);
+  const cleaned = {};
+  let changed = false;
+
+  Object.entries(source).forEach(([key, value]) => {
+    const dateStr = key.split('_')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const entryDate = parseLocalDate(dateStr);
+      if (!isNaN(entryDate.getTime()) && entryDate < startObj) {
+        changed = true;
+        return;
+      }
+    }
+    cleaned[key] = value;
+  });
+
+  return { cleaned, changed };
+};

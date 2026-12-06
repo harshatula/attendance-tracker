@@ -2,10 +2,10 @@ import React, { createContext, useState, useEffect, useRef } from 'react';
 import { useColorScheme } from 'react-native';
 import { auth, db } from '../config/firebaseConfig';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { SCHEDULES, DEFAULT_SECTION, DEFAULT_SEMESTER_NAME, DEFAULT_SEMESTER_START } from '../config/schedules';
 import { updateAttendanceWidget, consumePendingWidgetSync } from '../native/AttendanceWidgetModule';
-import { parseLocalDate, isDateInSemester } from '../utils/semesterUtils';
+import { parseLocalDate, isDateInSemester, pruneBeforeSemesterStart } from '../utils/semesterUtils';
 
 export const AppContext = createContext();
 
@@ -121,9 +121,13 @@ export const AppProvider = ({ children }) => {
             setThemeMode(data.themeMode || 'dark');
             setAccentColor(data.accentColor || '#ff3333');
             setSaturdaySchedule(data.saturdaySchedule || 'Holiday');
-            setCustomTimetable(data.customTimetable || {});
-            setSubjectNotes(data.subjectNotes || {});
-            setDailyConfigs(data.dailyConfigs || {});
+            const customRes = pruneBeforeSemesterStart(data.customTimetable || {}, resolvedSemStart);
+            const notesRes = pruneBeforeSemesterStart(data.subjectNotes || {}, resolvedSemStart);
+            const dailyRes = pruneBeforeSemesterStart(data.dailyConfigs || {}, resolvedSemStart);
+
+            setCustomTimetable(customRes.cleaned);
+            setSubjectNotes(notesRes.cleaned);
+            setDailyConfigs(dailyRes.cleaned);
             const isLegacySemV =
               data.semesterName === 'Semester V' ||
               data.semesterStart === '2026-06-22' ||
@@ -152,46 +156,49 @@ export const AppProvider = ({ children }) => {
               }, { merge: true });
             }
 
-            // ── One-Time Migration: Fix UTC ISO date keys → YYYY-MM-DD local keys ──
-            // Old keys used curr.toISOString() which converted local midnight to UTC,
-            // shifting dates back 5:30 hours in IST. e.g., "2026-09-19T18:30:00.000Z_p1"
-            // New keys use stable local YYYY-MM-DD format. e.g., "2026-09-20_p1"
+            // ── One-Time Migration & Pre-Semester Cleanup ───────────────────────────
             const rawMarks = data.markedClasses || {};
             const OLD_KEY_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z_/;
             const needsMigration = Object.keys(rawMarks).some(k => OLD_KEY_REGEX.test(k));
-            
+            let resolvedMarks = rawMarks;
+
             if (needsMigration) {
               console.log('🔄 Migrating old attendance keys to new YYYY-MM-DD format...');
               const migratedMarks = {};
               Object.entries(rawMarks).forEach(([oldKey, status]) => {
                 if (OLD_KEY_REGEX.test(oldKey)) {
-                  // Old format: "2026-09-19T18:30:00.000Z_itemId"
-                  // Split only on the first underscore after the ISO date segment
                   const isoEnd = oldKey.indexOf('Z_');
                   if (isoEnd !== -1) {
-                    const isoStr = oldKey.substring(0, isoEnd + 1); // includes the 'Z'
-                    const itemId = oldKey.substring(isoEnd + 2);    // after "Z_"
-                    // Parse ISO string and use LOCAL date methods to recover correct date
-                    // e.g., "2026-09-19T18:30:00.000Z" in IST → Sep 20 locally
+                    const isoStr = oldKey.substring(0, isoEnd + 1);
+                    const itemId = oldKey.substring(isoEnd + 2);
                     const localDate = new Date(isoStr);
                     const y = localDate.getFullYear();
                     const m = String(localDate.getMonth() + 1).padStart(2, '0');
                     const d = String(localDate.getDate()).padStart(2, '0');
-                    const newKey = `${y}-${m}-${d}_${itemId}`;
-                    migratedMarks[newKey] = status;
+                    migratedMarks[`${y}-${m}-${d}_${itemId}`] = status;
                   } else {
-                    migratedMarks[oldKey] = status; // fallback: keep as-is
+                    migratedMarks[oldKey] = status;
                   }
                 } else {
-                  migratedMarks[oldKey] = status; // already new format, keep
+                  migratedMarks[oldKey] = status;
                 }
               });
-              setMarkedClasses(migratedMarks);
-              // Persist migrated keys back to Firestore
-              await setDoc(doc(db, 'users', user.uid), { markedClasses: migratedMarks }, { merge: true });
-              console.log(`✅ Migration complete. Converted ${Object.keys(rawMarks).length} attendance records.`);
-            } else {
-              setMarkedClasses(rawMarks);
+              resolvedMarks = migratedMarks;
+            }
+
+            const marksRes = pruneBeforeSemesterStart(resolvedMarks, resolvedSemStart);
+            const finalMarks = marksRes.cleaned;
+            setMarkedClasses(finalMarks);
+            markedClassesRef.current = finalMarks;
+
+            if (needsMigration || marksRes.changed || customRes.changed || notesRes.changed || dailyRes.changed) {
+              const cleanupPayload = {};
+              if (needsMigration || marksRes.changed) cleanupPayload.markedClasses = finalMarks;
+              if (customRes.changed) cleanupPayload.customTimetable = customRes.cleaned;
+              if (notesRes.changed) cleanupPayload.subjectNotes = notesRes.cleaned;
+              if (dailyRes.changed) cleanupPayload.dailyConfigs = dailyRes.cleaned;
+              await updateDoc(doc(db, 'users', user.uid), cleanupPayload);
+              console.log('✅ Cleaned past-semester records from Firestore.');
             }
             // ─────────────────────────────────────────────────────────────────────
 
@@ -199,10 +206,10 @@ export const AppProvider = ({ children }) => {
             try {
               const pendingSync = await consumePendingWidgetSync();
               if (pendingSync && pendingSync.hasPending && pendingSync.classKey) {
-                const existingMarks = data.markedClasses || {};
-                const newMarks = { ...existingMarks, [pendingSync.classKey]: pendingSync.status };
+                const newMarks = { ...finalMarks, [pendingSync.classKey]: pendingSync.status };
                 setMarkedClasses(newMarks);
-                await setDoc(doc(db, 'users', user.uid), { markedClasses: newMarks }, { merge: true });
+                markedClassesRef.current = newMarks;
+                await updateDoc(doc(db, 'users', user.uid), { markedClasses: newMarks });
                 console.log('📱 Widget sync applied:', pendingSync.classKey, pendingSync.status);
               }
             } catch (syncErr) {
@@ -314,10 +321,21 @@ export const AppProvider = ({ children }) => {
     // which can be stale during login/logout transitions
     const currentUser = auth.currentUser;
     if (currentUser) {
+      const docRef = doc(db, 'users', currentUser.uid);
       try {
-        await setDoc(doc(db, 'users', currentUser.uid), updates, { merge: true });
+        // updateDoc replaces top-level map fields (e.g. markedClasses) cleanly
+        // so deleted/undone keys are actually removed in Firestore.
+        await updateDoc(docRef, updates);
       } catch (error) {
-        console.error("🔥 Cloud Sync Failed", error);
+        if (error?.code === 'not-found') {
+          try {
+            await setDoc(docRef, updates, { merge: true });
+          } catch (fallbackErr) {
+            console.error("🔥 Cloud Sync Fallback Failed", fallbackErr);
+          }
+        } else {
+          console.error("🔥 Cloud Sync Failed", error);
+        }
       }
     }
   };
@@ -466,6 +484,37 @@ export const AppProvider = ({ children }) => {
   const updateSemesterStart = (date) => { setSemesterStart(date); syncToCloud({ semesterStart: date }); };
   const updateSemesterEnd = (date) => { setSemesterEnd(date); syncToCloud({ semesterEnd: date }); };
 
+  const resetSemesterData = async (newStartDate = DEFAULT_SEMESTER_START) => {
+    const resolvedStart = newStartDate || DEFAULT_SEMESTER_START;
+    markedClassesRef.current = {};
+    dailyConfigsRef.current = {};
+    setMarkedClasses({});
+    setCustomTimetable({});
+    setSubjectNotes({});
+    setDailyConfigs({});
+    setInitialAttended(0);
+    setInitialConducted(0);
+    setAttended(0);
+    setConducted(0);
+    setSemesterName(DEFAULT_SEMESTER_NAME);
+    setSemesterStart(resolvedStart);
+    setSemesterEnd('');
+
+    await syncToCloud({
+      markedClasses: {},
+      customTimetable: {},
+      subjectNotes: {},
+      dailyConfigs: {},
+      initialAttended: 0,
+      initialConducted: 0,
+      attended: 0,
+      conducted: 0,
+      semesterName: DEFAULT_SEMESTER_NAME,
+      semesterStart: resolvedStart,
+      semesterEnd: '',
+    });
+  };
+
   const isDanger = safeConducted > 0 && overallAttendance < safeTarget;
   const effectiveAccentColor = isDanger ? '#ff3333' : accentColor;
 
@@ -485,6 +534,7 @@ export const AppProvider = ({ children }) => {
       semesterName, updateSemesterName,
       semesterStart, updateSemesterStart,
       semesterEnd, updateSemesterEnd,
+      resetSemesterData,
       section, updateSection
     }}>
       {children}

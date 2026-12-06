@@ -43,16 +43,16 @@ const SettingRow = ({ icon, label, children, borderBottom, theme }) => (
 );
 
 export default function ProfileScreen() {
-  const { 
-    userName, 
-    updateUserName, 
-    target, 
-    updateTarget, 
-    theme, 
-    themeMode, 
-    updateTheme, 
-    accentColor, 
-    updateAccent, 
+  const {
+    userName,
+    updateUserName,
+    target,
+    updateTarget,
+    theme,
+    themeMode,
+    updateTheme,
+    accentColor,
+    updateAccent,
     logout,
     changeUserPassword,
     saturdaySchedule,
@@ -63,6 +63,7 @@ export default function ProfileScreen() {
     updateSemesterStart,
     semesterEnd,
     updateSemesterEnd,
+    resetSemesterData,
     section,
     updateSection,
     initialAttended,
@@ -82,7 +83,7 @@ export default function ProfileScreen() {
   useEffect(() => { setNameInput(userName || ''); }, [userName]);
   useEffect(() => { setTargetInput(target ? target.toString() : ''); }, [target]);
   useEffect(() => { setSemesterNameInput(semesterName || ''); }, [semesterName]);
-  
+
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
 
@@ -90,6 +91,8 @@ export default function ProfileScreen() {
   const [isPriorModalVisible, setPriorModalVisible] = useState(false);
   const [priorPctInput, setPriorPctInput] = useState('');
   const [priorError, setPriorError] = useState('');
+  const [isResetModalVisible, setResetModalVisible] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   const openPriorModal = () => {
     const existingPct = initialConducted > 0
@@ -140,18 +143,18 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
-      <StatusBar style={themeMode === 'light' ? 'dark' : 'light'} /> 
-      
+      <StatusBar style={themeMode === 'light' ? 'dark' : 'light'} />
+
       <View style={styles.header}>
         <Text style={[styles.headerTitle, { color: theme.text }]}>Settings</Text>
       </View>
 
-      <KeyboardAvoidingView 
-        style={{ flex: 1 }} 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          
+
           {/* USER CARD PIXEL STYLE */}
           <View style={styles.userCard}>
             <View style={[styles.avatar, { backgroundColor: accentColor }]}>
@@ -163,9 +166,9 @@ export default function ProfileScreen() {
           {/* PREFERENCES SECTION */}
           <Text style={[styles.sectionTitle, { color: accentColor }]}>Preferences</Text>
           <View style={[styles.settingsBlock, { backgroundColor: theme.surface }]}>
-            
+
             <SettingRow icon="person-outline" label="Display Name" borderBottom={true} theme={theme}>
-              <TextInput 
+              <TextInput
                 style={[styles.textInput, { color: theme.text }]}
                 value={nameInput}
                 onChangeText={setNameInput}
@@ -179,7 +182,7 @@ export default function ProfileScreen() {
             </SettingRow>
 
             <SettingRow icon="flag-outline" label="Target (%)" borderBottom={true} theme={theme}>
-              <TextInput 
+              <TextInput
                 style={[styles.textInput, { color: accentColor, fontWeight: '900' }]}
                 value={targetInput}
                 onChangeText={(text) => {
@@ -249,9 +252,9 @@ export default function ProfileScreen() {
           {/* SEMESTER DETAILS SECTION */}
           <Text style={[styles.sectionTitle, { color: accentColor }]}>Semester Schedule</Text>
           <View style={[styles.settingsBlock, { backgroundColor: theme.surface }]}>
-            
+
             <SettingRow icon="school-outline" label="Semester Name" borderBottom={true} theme={theme}>
-              <TextInput 
+              <TextInput
                 style={[styles.textInput, { color: theme.text }]}
                 value={semesterNameInput}
                 onChangeText={setSemesterNameInput}
@@ -299,7 +302,7 @@ export default function ProfileScreen() {
                       onChange={(event, selectedDate) => {
                         setShowStartPicker(Platform.OS === 'ios');
                         if (event.type === 'set' || event.type === 'dismissed') {
-                            setShowStartPicker(false);
+                          setShowStartPicker(false);
                         }
                         if (selectedDate && event.type === 'set') {
                           updateSemesterStart(formatLocalDate(selectedDate));
@@ -311,7 +314,7 @@ export default function ProfileScreen() {
               )}
             </SettingRow>
 
-            <SettingRow icon="stop-circle-outline" label="End Date" borderBottom={false} theme={theme}>
+            <SettingRow icon="stop-circle-outline" label="End Date" borderBottom={true} theme={theme}>
               {Platform.OS === 'web' ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <input
@@ -351,7 +354,7 @@ export default function ProfileScreen() {
                       onChange={(event, selectedDate) => {
                         setShowEndPicker(Platform.OS === 'ios');
                         if (event.type === 'set' || event.type === 'dismissed') {
-                            setShowEndPicker(false);
+                          setShowEndPicker(false);
                         }
                         if (selectedDate && event.type === 'set') {
                           updateSemesterEnd(formatLocalDate(selectedDate));
@@ -363,24 +366,35 @@ export default function ProfileScreen() {
               )}
             </SettingRow>
 
+            <TouchableOpacity
+              style={[styles.settingRow, { paddingVertical: 16 }]}
+              onPress={() => setResetModalVisible(true)}
+            >
+              <View style={styles.settingLabelContainer}>
+                <Ionicons name="refresh-outline" size={22} color="#ff3333" style={styles.settingIcon} />
+                <Text style={[styles.settingLabel, { color: '#ff3333', fontWeight: '700' }]}>Start Fresh (Reset Semester)</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#ff3333" />
+            </TouchableOpacity>
+
           </View>
 
           {/* THEMES SECTION */}
           <Text style={[styles.sectionTitle, { color: accentColor }]}>Appearance</Text>
           <View style={[styles.settingsBlock, { backgroundColor: theme.surface }]}>
-            
+
             <SettingRow icon="moon-outline" label="Dark Mode" borderBottom={true} theme={theme}>
-              <Switch 
-                value={isDarkMode} 
-                onValueChange={handleThemeToggle} 
+              <Switch
+                value={isDarkMode}
+                onValueChange={handleThemeToggle}
                 trackColor={{ false: theme.border, true: accentColor }}
                 thumbColor={isDarkMode ? theme.background : theme.text}
               />
             </SettingRow>
 
             <SettingRow icon="color-palette-outline" label="App Accent Color" borderBottom={false} theme={theme}>
-              <TouchableOpacity 
-                style={[styles.colorPreviewBtn, { backgroundColor: accentColor, borderColor: theme.border }]} 
+              <TouchableOpacity
+                style={[styles.colorPreviewBtn, { backgroundColor: accentColor, borderColor: theme.border }]}
                 onPress={() => setColorModalVisible(true)}
               />
             </SettingRow>
@@ -390,8 +404,8 @@ export default function ProfileScreen() {
           {/* ACCOUNT SECTION */}
           <Text style={[styles.sectionTitle, { color: accentColor }]}>Account & Security</Text>
           <View style={[styles.settingsBlock, { backgroundColor: theme.surface }]}>
-            
-            <TouchableOpacity 
+
+            <TouchableOpacity
               style={[styles.settingRow, { paddingVertical: 18 }]}
               onPress={() => {
                 setPasswordFeedback({ type: '', text: '' });
@@ -444,7 +458,7 @@ export default function ProfileScreen() {
                 );
               })}
             </View>
-            
+
             <View style={styles.wheelWrapper}>
               <ColorPicker
                 color={accentColor}
@@ -456,8 +470,8 @@ export default function ProfileScreen() {
               />
             </View>
 
-            <TouchableOpacity 
-              style={[styles.closeModalBtn, { backgroundColor: accentColor }]} 
+            <TouchableOpacity
+              style={[styles.closeModalBtn, { backgroundColor: accentColor }]}
               onPress={() => setColorModalVisible(false)}
             >
               <Text style={styles.closeModalText}>DONE</Text>
@@ -476,10 +490,10 @@ export default function ProfileScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>Change Password</Text>
-            
+
             <TextInput
               style={[
-                styles.nameInput, 
+                styles.nameInput,
                 { color: theme.text, borderColor: theme.border, borderWidth: 1, padding: 15, borderRadius: 12, marginBottom: 20, textAlign: 'left', minWidth: '100%' }
               ]}
               placeholder="Enter new password"
@@ -501,8 +515,8 @@ export default function ProfileScreen() {
               </Text>
             )}
 
-            <TouchableOpacity 
-              style={[styles.closeModalBtn, { backgroundColor: accentColor }]} 
+            <TouchableOpacity
+              style={[styles.closeModalBtn, { backgroundColor: accentColor }]}
               onPress={async () => {
                 if (newPassword.length < 6) {
                   setPasswordFeedback({ type: 'error', text: 'Password must be at least 6 characters.' });
@@ -526,9 +540,9 @@ export default function ProfileScreen() {
             >
               <Text style={styles.closeModalText}>UPDATE PASSWORD</Text>
             </TouchableOpacity>
-            
-            <TouchableOpacity 
-              style={{ marginTop: 20, alignItems: 'center' }} 
+
+            <TouchableOpacity
+              style={{ marginTop: 20, alignItems: 'center' }}
               onPress={() => setPasswordModalVisible(false)}
             >
               <Text style={{ color: theme.textDim, fontWeight: '700' }}>CANCEL</Text>
@@ -608,6 +622,47 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
+      {/* --- START FRESH / RESET SEMESTER MODAL --- */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={isResetModalVisible}
+        onRequestClose={() => !isResetting && setResetModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.modalTitle, { color: '#ff3333' }]}>Start Fresh Semester?</Text>
+            <Text style={{ color: theme.textDim, fontSize: 14, fontWeight: '600', textAlign: 'center', marginTop: -12, marginBottom: 24, lineHeight: 21 }}>
+              This clears all marked attendance, prior % offset, subject swaps, notes, and holiday overrides so you start fresh from {semesterStart || '2026-11-24'}.
+            </Text>
+
+            <TouchableOpacity
+              style={[styles.closeModalBtn, { backgroundColor: '#ff3333', opacity: isResetting ? 0.6 : 1 }]}
+              disabled={isResetting}
+              onPress={async () => {
+                setIsResetting(true);
+                try {
+                  await resetSemesterData(semesterStart);
+                  setResetModalVisible(false);
+                } finally {
+                  setIsResetting(false);
+                }
+              }}
+            >
+              <Text style={styles.closeModalText}>{isResetting ? 'RESETTING...' : 'RESET & START FRESH'}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{ marginTop: 18, alignItems: 'center' }}
+              disabled={isResetting}
+              onPress={() => setResetModalVisible(false)}
+            >
+              <Text style={{ color: theme.textDim, fontWeight: '700' }}>CANCEL</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 }
@@ -617,7 +672,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 24, paddingBottom: 20, paddingTop: 10 },
   headerTitle: { fontSize: 32, fontWeight: '800', letterSpacing: -0.5 },
   content: { flex: 1, paddingHorizontal: 20 },
-  
+
   userCard: { alignItems: 'center', justifyContent: 'center', marginBottom: 35, marginTop: 10 },
   avatar: { width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   avatarText: { fontSize: 36, fontWeight: '900', color: '#fff' },
@@ -625,26 +680,26 @@ const styles = StyleSheet.create({
 
   sectionTitle: { fontSize: 14, fontWeight: '700', letterSpacing: 0.5, marginBottom: 8, marginLeft: 16 },
   settingsBlock: { borderRadius: 24, overflow: 'hidden', marginBottom: 32 },
-  
+
   settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 16 },
   settingLabelContainer: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   settingIcon: { marginRight: 14 },
   settingLabel: { fontSize: 16, fontWeight: '500' },
   settingContent: { flex: 1, alignItems: 'flex-end', justifyContent: 'center' },
-  
+
   textInput: { fontSize: 16, textAlign: 'right', padding: 0, minWidth: 100, paddingVertical: 4 },
-  
+
   satPill: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, marginLeft: 8 },
   satPillText: { fontSize: 13, fontWeight: '600' },
-  
+
   colorPreviewBtn: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 3, elevation: 3 },
 
-  logoutBtn: { 
+  logoutBtn: {
     flexDirection: 'row',
-    backgroundColor: 'transparent', 
-    paddingVertical: 16, 
-    borderRadius: 24, 
-    alignItems: 'center', 
+    backgroundColor: 'transparent',
+    paddingVertical: 16,
+    borderRadius: 24,
+    alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
     borderWidth: 1,
