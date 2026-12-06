@@ -207,6 +207,7 @@ function ScheduleScreen({ navigation }) {
   const [selectedDateIndex, setSelectedDateIndex] = useState(0);
   const [showSafeToBunk, setShowSafeToBunk] = useState(false);
   const [todayIndex, setTodayIndex] = useState(0);
+  const [listHeight, setListHeight] = useState(0);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [activeClassKey, setActiveClassKey] = useState(null);
@@ -428,11 +429,17 @@ function ScheduleScreen({ navigation }) {
     }
 
     return (
-      <View style={{ width: width, height: '100%', flex: 1, overflow: 'hidden' }}>
+      <View
+        style={[
+          { width: width, overflow: 'hidden' },
+          listHeight > 0 ? { height: listHeight } : { flex: 1, height: '100%' },
+        ]}
+      >
         <ScrollView
-          style={styles.timelineContainer}
-          contentContainerStyle={{ flexGrow: 1, paddingBottom: 260 }}
+          style={[styles.timelineContainer, { height: '100%' }]}
+          contentContainerStyle={{ paddingBottom: 260 }}
           showsVerticalScrollIndicator={Platform.OS === 'web'}
+          nestedScrollEnabled={true}
         >
           
           {/* Daily Holiday Configuration Tool */}
@@ -596,7 +603,7 @@ function ScheduleScreen({ navigation }) {
         </ScrollView>
       </View>
     );
-  }, [width, target, attended, conducted, classesNeeded, theme, accentColor, showSafeToBunk, markedClasses, dailyConfigs, updateDailyConfigs, saturdaySchedule, customTimetable, subjectNotes, section]);
+  }, [width, listHeight, target, attended, conducted, classesNeeded, theme, accentColor, showSafeToBunk, markedClasses, dailyConfigs, updateDailyConfigs, saturdaySchedule, customTimetable, subjectNotes, section]);
 
   if (semesterDates.length === 0) return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
@@ -625,31 +632,39 @@ function ScheduleScreen({ navigation }) {
           />
         </View>
       </View>
-      <FlatList
-        ref={mainScrollRef}
-        style={{ flex: 1 }}
-        contentContainerStyle={{ height: '100%' }}
-        data={semesterDates}
-        extraData={markedClasses}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        renderItem={renderDaySchedule}
-        keyExtractor={(item) => item.id}
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
-        getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
-        initialScrollIndex={todayIndex > 0 ? todayIndex : 0}
-        initialNumToRender={5}
-        maxToRenderPerBatch={5}
-        windowSize={7}
-        onScrollToIndexFailed={(info) => {
-          const wait = new Promise(resolve => setTimeout(resolve, 200));
-          wait.then(() => {
-            mainScrollRef.current?.scrollToIndex({ index: info.index, animated: false });
-          });
+      <View
+        style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
+        onLayout={(e) => {
+          const h = Math.floor(e.nativeEvent.layout.height);
+          if (h > 0 && h !== listHeight) setListHeight(h);
         }}
-      />
+      >
+        <FlatList
+          ref={mainScrollRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={listHeight > 0 ? { height: listHeight } : { height: '100%' }}
+          data={semesterDates}
+          extraData={{ markedClasses, listHeight }}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          renderItem={renderDaySchedule}
+          keyExtractor={(item) => item.id}
+          viewabilityConfig={viewabilityConfig}
+          onViewableItemsChanged={onViewableItemsChanged}
+          getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
+          initialScrollIndex={todayIndex > 0 ? todayIndex : 0}
+          initialNumToRender={5}
+          maxToRenderPerBatch={5}
+          windowSize={7}
+          onScrollToIndexFailed={(info) => {
+            const wait = new Promise(resolve => setTimeout(resolve, 200));
+            wait.then(() => {
+              mainScrollRef.current?.scrollToIndex({ index: info.index, animated: false });
+            });
+          }}
+        />
+      </View>
       <View style={[styles.bottomControls, { backgroundColor: theme.surface, flexDirection: 'row', alignItems: 'center' }]}>
         <TouchableOpacity
           onPress={() => handleBottomDateTap(Math.max(0, selectedDateIndex - 1))}
