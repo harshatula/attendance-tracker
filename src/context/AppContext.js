@@ -5,20 +5,9 @@ import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndP
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { SCHEDULES, DEFAULT_SECTION, DEFAULT_SEMESTER_NAME, DEFAULT_SEMESTER_START } from '../config/schedules';
 import { updateAttendanceWidget, consumePendingWidgetSync } from '../native/AttendanceWidgetModule';
+import { parseLocalDate, isDateInSemester } from '../utils/semesterUtils';
 
 export const AppContext = createContext();
-
-const parseLocalDate = (dateStr, endOfDay = false) => {
-  const parts = (dateStr || DEFAULT_SEMESTER_START).split('-').map(Number);
-  if (parts.length === 3 && !parts.some(isNaN)) {
-    const [y, m, d] = parts;
-    return endOfDay ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d, 0, 0, 0, 0);
-  }
-  const fallback = new Date(dateStr || DEFAULT_SEMESTER_START);
-  if (endOfDay) fallback.setHours(23, 59, 59, 999);
-  else fallback.setHours(0, 0, 0, 0);
-  return fallback;
-};
 
 /**
  * Estimates total class slots held from a given start date to today,
@@ -135,7 +124,10 @@ export const AppProvider = ({ children }) => {
             setCustomTimetable(data.customTimetable || {});
             setSubjectNotes(data.subjectNotes || {});
             setDailyConfigs(data.dailyConfigs || {});
-            const isLegacySemV = data.semesterName === 'Semester V' || data.semesterStart === '2026-06-22';
+            const isLegacySemV =
+              data.semesterName === 'Semester V' ||
+              data.semesterStart === '2026-06-22' ||
+              (typeof data.semesterStart === 'string' && data.semesterStart < '2026-10-01');
             const resolvedSemName = isLegacySemV ? DEFAULT_SEMESTER_NAME : (data.semesterName || DEFAULT_SEMESTER_NAME);
             const resolvedSemStart = isLegacySemV ? DEFAULT_SEMESTER_START : (data.semesterStart || DEFAULT_SEMESTER_START);
             const resolvedInitAttended = isLegacySemV ? 0 : (data.initialAttended || 0);
@@ -339,18 +331,13 @@ export const AppProvider = ({ children }) => {
   const semesterStats = React.useMemo(() => {
     let dynAttended = 0;
     let dynConducted = 0;
-    
-    const startObj = parseLocalDate(semesterStart);
-    const endObj = semesterEnd ? parseLocalDate(semesterEnd, true) : new Date();
-    endObj.setHours(23,59,59,999);
 
     Object.entries(markedClasses).forEach(([key, status]) => {
       const parts = key.split('_');
       const dateStr = parts[0];
       const itemId = parts.slice(1).join('_');
-      const classDate = parseLocalDate(dateStr);
-      
-      if (classDate >= startObj && classDate <= endObj) {
+
+      if (isDateInSemester(dateStr, semesterStart, semesterEnd)) {
          let weight = 1;
          const userSchedule = SCHEDULES[section || DEFAULT_SECTION] || SCHEDULES.B;
          if (userSchedule) {

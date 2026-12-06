@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useNavigation } from '@react-navigation/native';
 import { AppContext } from '../context/AppContext';
 import { SCHEDULES, DEFAULT_SECTION } from '../config/schedules';
+import { parseLocalDate, isDateInSemester } from '../utils/semesterUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -16,6 +17,8 @@ export default function StatsScreen() {
     markedClasses,
     target,
     semesterName,
+    semesterStart,
+    semesterEnd,
     section,
     initialAttended,
     initialConducted,
@@ -24,18 +27,23 @@ export default function StatsScreen() {
 
   const [selectedMonths, setSelectedMonths] = useState([]);
 
-  // 1. Get unique months
+  // 1. Get unique months within the active semester
   const availableMonths = useMemo(() => {
-    const months = new Set();
+    const monthsMap = new Map();
     Object.keys(markedClasses).forEach((key) => {
       const dateStr = key.split('_')[0];
-      const date = new Date(dateStr);
-      if (!isNaN(date)) {
-        months.add(`${date.toLocaleString('default', { month: 'short' })} ${date.getFullYear()}`);
+      if (!isDateInSemester(dateStr, semesterStart, semesterEnd)) return;
+      const date = parseLocalDate(dateStr);
+      if (!isNaN(date.getTime())) {
+        const label = `${date.toLocaleString('en-US', { month: 'short' })} ${date.getFullYear()}`;
+        const sortKey = date.getFullYear() * 100 + date.getMonth();
+        monthsMap.set(label, sortKey);
       }
     });
-    return Array.from(months).sort((a, b) => new Date(a) - new Date(b)).reverse();
-  }, [markedClasses]);
+    return Array.from(monthsMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label]) => label);
+  }, [markedClasses, semesterStart, semesterEnd]);
 
   // 2. Toggle month
   const toggleMonth = (month) => {
@@ -53,9 +61,10 @@ export default function StatsScreen() {
     Object.entries(markedClasses).forEach(([key, status]) => {
       const parts = key.split('_');
       const dateStr = parts[0];
+      if (!isDateInSemester(dateStr, semesterStart, semesterEnd)) return;
       const itemId = parts.slice(1).join('_');
-      const date = new Date(dateStr);
-      const monthYear = `${date.toLocaleString('default', { month: 'short' })} ${date.getFullYear()}`;
+      const date = parseLocalDate(dateStr);
+      const monthYear = `${date.toLocaleString('en-US', { month: 'short' })} ${date.getFullYear()}`;
 
       if (!isFiltered || selectedMonths.includes(monthYear)) {
         let weight = 1;
@@ -108,19 +117,21 @@ export default function StatsScreen() {
       };
     }).sort((a, b) => b.percentage - a.percentage); // Sort highest to lowest
 
-    // 4. Calculate Current Streak
-    // Group marked classes by date
+    // 4. Calculate Current Streak (within current semester)
     const classesByDate = {};
     Object.entries(markedClasses).forEach(([key, status]) => {
       const dateStr = key.split('_')[0];
+      if (!isDateInSemester(dateStr, semesterStart, semesterEnd)) return;
       if (!classesByDate[dateStr]) classesByDate[dateStr] = [];
       classesByDate[dateStr].push(status);
     });
 
     // Sort dates descending (most recent first)
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
     const sortedDates = Object.keys(classesByDate)
-      .filter(date => new Date(date).setHours(0,0,0,0) <= new Date().setHours(0,0,0,0))
-      .sort((a, b) => new Date(b) - new Date(a));
+      .filter(date => parseLocalDate(date) <= todayEnd)
+      .sort((a, b) => parseLocalDate(b) - parseLocalDate(a));
 
     let currentStreak = 0;
     for (const date of sortedDates) {
@@ -138,7 +149,7 @@ export default function StatsScreen() {
       subjectStats: subjectArray,
       currentStreak
     };
-  }, [markedClasses, selectedMonths, target, section, initialAttended, initialConducted]);
+  }, [markedClasses, selectedMonths, target, section, initialAttended, initialConducted, semesterStart, semesterEnd]);
 
   const isDanger = stats.percentage < target && stats.conducted > 0;
 

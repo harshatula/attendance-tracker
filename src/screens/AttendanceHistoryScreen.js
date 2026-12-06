@@ -9,6 +9,7 @@ import { BlurView } from 'expo-blur';
 import { useNavigation } from '@react-navigation/native';
 import { AppContext } from '../context/AppContext';
 import { SCHEDULES, DEFAULT_SECTION } from '../config/schedules';
+import { isDateInSemester } from '../utils/semesterUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -90,6 +91,7 @@ export default function AttendanceHistoryScreen() {
   const {
     theme, accentColor, themeMode,
     markedClasses, customTimetable, section, target,
+    semesterStart, semesterEnd,
   } = useContext(AppContext);
   const navigation = useNavigation();
   const [filter, setFilter] = useState('all');
@@ -104,17 +106,16 @@ export default function AttendanceHistoryScreen() {
     let tAttended = 0;
     let tAbsent = 0;
 
-    // Full-set totals (always unfiltered)
-    Object.values(markedClasses).forEach(status => {
-      if (status === 'attended') tAttended++;
-      else if (status === 'absent') tAbsent++;
-    });
-
     Object.entries(markedClasses).forEach(([key, status]) => {
-      if (filter !== 'all' && status !== filter) return;
-
       const parts = key.split('_');
       const dateStr = parts[0];
+      if (!isDateInSemester(dateStr, semesterStart, semesterEnd)) return;
+
+      if (status === 'attended') tAttended++;
+      else if (status === 'absent') tAbsent++;
+
+      if (filter !== 'all' && status !== filter) return;
+
       const itemId = parts.slice(1).join('_');
       const [year, month, day] = dateStr.split('-');
       if (!year || !month || !day) return;
@@ -161,7 +162,7 @@ export default function AttendanceHistoryScreen() {
       }));
 
     return { groupedData: sortedGroups, totalAttended: tAttended, totalAbsent: tAbsent };
-  }, [markedClasses, customTimetable, section, filter]);
+  }, [markedClasses, customTimetable, section, filter, semesterStart, semesterEnd]);
 
   const total = totalAttended + totalAbsent;
   const pct = total === 0 ? 0 : ((totalAttended / total) * 100).toFixed(1);

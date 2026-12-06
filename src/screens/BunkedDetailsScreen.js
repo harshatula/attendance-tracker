@@ -7,6 +7,7 @@ import { BlurView } from 'expo-blur';
 import { useNavigation } from '@react-navigation/native';
 import { AppContext } from '../context/AppContext';
 import { SCHEDULES, DEFAULT_SECTION } from '../config/schedules';
+import { isDateInSemester } from '../utils/semesterUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -17,7 +18,7 @@ const MONTH_NAMES = [
 
 
 export default function BunkedDetailsScreen() {
-  const { theme, accentColor, themeMode, markedClasses, customTimetable, section } = useContext(AppContext);
+  const { theme, accentColor, themeMode, markedClasses, customTimetable, section, semesterStart, semesterEnd } = useContext(AppContext);
   const navigation = useNavigation();
   const userSchedule = SCHEDULES[section || DEFAULT_SECTION] || SCHEDULES.B;
 
@@ -28,11 +29,12 @@ export default function BunkedDetailsScreen() {
 
     Object.entries(markedClasses).forEach(([key, status]) => {
       if (status === 'absent') {
-        total++;
         // Key format: YYYY-MM-DD_classId
         const parts = key.split('_');
         const dateStr = parts[0];
-        const classId = parts[1];
+        if (!isDateInSemester(dateStr, semesterStart, semesterEnd)) return;
+        total++;
+        const classId = parts.slice(1).join('_');
         
         const [year, month, day] = dateStr.split('-');
         const dateObj = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
@@ -89,7 +91,7 @@ export default function BunkedDetailsScreen() {
     });
 
     return { totalBunked: total, groupedData: sortedGroups };
-  }, [markedClasses, customTimetable]);
+  }, [markedClasses, customTimetable, semesterStart, semesterEnd]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
