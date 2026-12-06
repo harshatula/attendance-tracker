@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useNavigation } from '@react-navigation/native';
 import { AppContext } from '../context/AppContext';
 import { SCHEDULES, DEFAULT_SECTION } from '../config/schedules';
-import { parseLocalDate, isDateInSemester } from '../utils/semesterUtils';
+import { parseLocalDate, isDateInSemester, estimateDaysNeeded, formatDaysLabel, toLocalDateId } from '../utils/semesterUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -20,6 +20,8 @@ export default function StatsScreen() {
     semesterStart,
     semesterEnd,
     section,
+    saturdaySchedule,
+    dailyConfigs,
     initialAttended,
     initialConducted,
   } = useContext(AppContext);
@@ -151,6 +153,19 @@ export default function StatsScreen() {
     };
   }, [markedClasses, selectedMonths, target, section, initialAttended, initialConducted, semesterStart, semesterEnd]);
 
+  const statsDaysNeeded = useMemo(
+    () =>
+      estimateDaysNeeded({
+        classesNeeded: stats.classesNeeded,
+        startDateStr: toLocalDateId(new Date()),
+        section,
+        saturdaySchedule,
+        dailyConfigs,
+        markedClasses,
+      }),
+    [stats.classesNeeded, section, saturdaySchedule, dailyConfigs, markedClasses]
+  );
+
   const isDanger = stats.percentage < target && stats.conducted > 0;
 
   let safeBunks = 0;
@@ -240,7 +255,14 @@ export default function StatsScreen() {
           </TouchableOpacity>
           <View style={[styles.card, { backgroundColor: theme.surface }]}>
             <Text style={[styles.cardValue, { color: isDanger ? '#ff3333' : theme.text }]}>
-              {isDanger ? stats.classesNeeded : '0'}
+              {isDanger ? (
+                <>
+                  {stats.classesNeeded}{' '}
+                  <Text style={{ fontSize: 20, color: theme.textDim }}>
+                    ({formatDaysLabel(statsDaysNeeded)})
+                  </Text>
+                </>
+              ) : '0'}
             </Text>
             <Text style={[styles.cardLabel, { color: theme.textDim }]}>REQ. TO TARGET</Text>
           </View>
@@ -252,7 +274,7 @@ export default function StatsScreen() {
           </Text>
           {isDanger ? (
             <Text style={[styles.statusText, { color: theme.text }]}>
-              You are currently dropping below your {target}% threshold. You must attend the next <Text style={{fontWeight: '900', color: '#ff3333'}}>{stats.classesNeeded}</Text> classes consecutively to recover.
+              You are currently dropping below your {target}% threshold. You must attend the next <Text style={{fontWeight: '900', color: '#ff3333'}}>{stats.classesNeeded} {stats.classesNeeded === 1 ? 'class' : 'classes'} ({formatDaysLabel(statsDaysNeeded)})</Text> consecutively to recover.
             </Text>
           ) : (
             <View>

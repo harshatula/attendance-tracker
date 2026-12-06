@@ -1,4 +1,11 @@
-import { DEFAULT_SEMESTER_START } from '../config/schedules';
+import { SCHEDULES, DEFAULT_SECTION, DEFAULT_SEMESTER_START } from '../config/schedules';
+
+export const toLocalDateId = (dateObj = new Date()) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
 
 /**
  * Parse a YYYY-MM-DD date string in local time (avoiding UTC midnight shift).
@@ -55,3 +62,58 @@ export const pruneBeforeSemesterStart = (mapObj, semesterStart) => {
 
   return { cleaned, changed };
 };
+
+/**
+ * Estimates how many scheduled class days (starting from startDateStr) are needed
+ * to accumulate `classesNeeded` unmarked attendance slots.
+ */
+export const estimateDaysNeeded = ({
+  classesNeeded,
+  startDateStr,
+  section,
+  saturdaySchedule,
+  dailyConfigs,
+  markedClasses,
+}) => {
+  if (!classesNeeded || classesNeeded <= 0) return 0;
+
+  const sectionSchedule = SCHEDULES[section || DEFAULT_SECTION] || SCHEDULES.B;
+  const curr = parseLocalDate(startDateStr || toLocalDateId(new Date()));
+  let accumulated = 0;
+  let daysCount = 0;
+
+  for (let i = 0; i < 365; i++) {
+    const dateId = toLocalDateId(curr);
+    const dayStr = curr.toLocaleDateString('en-US', { weekday: 'short' });
+
+    let scheduleKey = dayStr;
+    if (dailyConfigs && dailyConfigs[dateId]) {
+      scheduleKey = dailyConfigs[dateId];
+    } else if (dayStr === 'Sat') {
+      scheduleKey = saturdaySchedule || 'Holiday';
+    }
+
+    const daySchedule = sectionSchedule[scheduleKey] || [];
+    let daySlots = 0;
+
+    daySchedule.forEach((item) => {
+      if (item.type === 'Break' || item.type === 'Activity') return;
+      if (markedClasses && markedClasses[`${dateId}_${item.id}`]) return;
+      daySlots += item.type === 'Lab' ? 2 : 1;
+    });
+
+    if (daySlots > 0) {
+      daysCount += 1;
+      accumulated += daySlots;
+      if (accumulated >= classesNeeded) {
+        return daysCount;
+      }
+    }
+
+    curr.setDate(curr.getDate() + 1);
+  }
+
+  return Math.ceil(classesNeeded / 5);
+};
+
+export const formatDaysLabel = (days) => (days === 1 ? '1 day' : `${days} days`);

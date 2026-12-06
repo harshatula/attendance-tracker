@@ -3,11 +3,12 @@ import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AppContext } from '../context/AppContext';
+import { formatDaysLabel } from '../utils/semesterUtils';
 
 export default function HomeScreen() {
   const { 
     userName, theme, accentColor, themeMode, 
-    target, attended, conducted, overallAttendance, classesNeeded 
+    target, attended, conducted, overallAttendance, classesNeeded, daysNeeded 
   } = useContext(AppContext);
 
   // --- SAFETY NETS ---
@@ -17,6 +18,7 @@ export default function HomeScreen() {
   const safeAttended = typeof attended === 'number' ? attended : 0;
   const safeTarget = typeof target === 'number' ? target : 75;
   const safeClassesNeeded = typeof classesNeeded === 'number' ? classesNeeded : 0;
+  const safeDaysNeeded = typeof daysNeeded === 'number' ? daysNeeded : 0;
   
   // Safe UI Variables
   const currentTheme = theme || { background: '#000000', surface: '#111111', text: '#ffffff', textDim: '#888888', border: '#222222', dangerBG: 'rgba(255, 51, 51, 0.1)' };
@@ -64,7 +66,7 @@ export default function HomeScreen() {
           <View style={[styles.insightBanner, { backgroundColor: currentTheme.dangerBG, borderColor: '#ff3333' }]}>
              <Text style={[styles.insightTitle, { color: '#ff3333' }]}>⚠️ CRITICAL ZONE</Text>
              <Text style={[styles.insightText, { color: currentTheme.text }]}>
-               You are falling behind. You must attend the next <Text style={{fontWeight: '900', color: '#ff3333'}}>{safeClassesNeeded}</Text> classes consecutively to safely reach your {safeTarget}% goal.
+               You are falling behind. You must attend the next <Text style={{fontWeight: '900', color: '#ff3333'}}>{safeClassesNeeded} {safeClassesNeeded === 1 ? 'class' : 'classes'} ({formatDaysLabel(safeDaysNeeded)})</Text> consecutively to safely reach your {safeTarget}% goal.
              </Text>
           </View>
         ) : (

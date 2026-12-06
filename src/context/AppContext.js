@@ -5,7 +5,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndP
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { SCHEDULES, DEFAULT_SECTION, DEFAULT_SEMESTER_NAME, DEFAULT_SEMESTER_START } from '../config/schedules';
 import { updateAttendanceWidget, consumePendingWidgetSync } from '../native/AttendanceWidgetModule';
-import { parseLocalDate, isDateInSemester, pruneBeforeSemesterStart } from '../utils/semesterUtils';
+import { parseLocalDate, isDateInSemester, pruneBeforeSemesterStart, estimateDaysNeeded, toLocalDateId } from '../utils/semesterUtils';
 
 export const AppContext = createContext();
 
@@ -439,9 +439,22 @@ export const AppProvider = ({ children }) => {
   const overallAttendance = safeConducted === 0 ? 0 : parseFloat(((safeAttended / safeConducted) * 100).toFixed(2));
   const tMath = safeTarget / 100;
   let classesNeeded = 0;
-  if (overallAttendance < safeTarget) {
-    classesNeeded = Math.ceil((tMath * safeConducted - safeAttended) / (1 - tMath));
+  if (safeConducted > 0 && overallAttendance < safeTarget && tMath < 1) {
+    classesNeeded = Math.max(0, Math.ceil((tMath * safeConducted - safeAttended) / (1 - tMath)));
   }
+
+  const daysNeeded = React.useMemo(
+    () =>
+      estimateDaysNeeded({
+        classesNeeded,
+        startDateStr: toLocalDateId(new Date()),
+        section,
+        saturdaySchedule,
+        dailyConfigs,
+        markedClasses,
+      }),
+    [classesNeeded, section, saturdaySchedule, dailyConfigs, markedClasses]
+  );
 
 
   const updateMarkedClasses = (updater) => {
@@ -524,7 +537,7 @@ export const AppProvider = ({ children }) => {
       loginUser, registerUser, logout, changeUserPassword,
       userName, updateUserName, themeMode, updateTheme, accentColor: effectiveAccentColor, updateAccent, theme,
       // 👉 WIRED INTO THE PROVIDER HERE 👈
-      target, updateTarget, attended: safeAttended, conducted: safeConducted, overallAttendance, classesNeeded,
+      target, updateTarget, attended: safeAttended, conducted: safeConducted, overallAttendance, classesNeeded, daysNeeded,
       initialAttended, initialConducted, updateInitialAttendance,
       saturdaySchedule, updateSaturdaySchedule,
       markedClasses, updateMarkedClasses,

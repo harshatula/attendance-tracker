@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AppContext } from '../context/AppContext'; 
 import { SCHEDULES, ALL_SUBJECTS, DEFAULT_SECTION, DEFAULT_SEMESTER_START } from '../config/schedules';
+import { estimateDaysNeeded, formatDaysLabel } from '../utils/semesterUtils';
 
 const DAY_BOX_WIDTH = 65; // Thinner day box
 const DAY_BOX_MARGIN = 10;
@@ -493,14 +494,26 @@ function ScheduleScreen({ navigation }) {
               )}
           </View>
 
-          {showDangerBanner && (
-            <View style={[styles.banner, { backgroundColor: theme.dangerBG, borderColor: '#ff3333' }]}>
-              <Text style={[styles.bannerTitle, { color: '#ff3333' }]}>MANDATORY ATTENDANCE</Text>
-              <Text style={[styles.bannerText, { color: theme.text }]}>
-                You must attend {classesNeeded} more classes to safely reach your {target}% target.
-              </Text>
-            </View>
-          )}
+          {showDangerBanner && (() => {
+            const todayId = toLocalDateId(new Date());
+            const fromDateId = dateObj.id >= todayId ? dateObj.id : todayId;
+            const pageDaysNeeded = estimateDaysNeeded({
+              classesNeeded,
+              startDateStr: fromDateId,
+              section,
+              saturdaySchedule,
+              dailyConfigs,
+              markedClasses,
+            });
+            return (
+              <View style={[styles.banner, { backgroundColor: theme.dangerBG, borderColor: '#ff3333' }]}>
+                <Text style={[styles.bannerTitle, { color: '#ff3333' }]}>MANDATORY ATTENDANCE</Text>
+                <Text style={[styles.bannerText, { color: theme.text }]}>
+                  You must attend {classesNeeded} more {classesNeeded === 1 ? 'class' : 'classes'} ({formatDaysLabel(pageDaysNeeded)}) to safely reach your {target}% target.
+                </Text>
+              </View>
+            );
+          })()}
           {showSafeBanner && (
             <View style={[styles.banner, { backgroundColor: 'rgba(0, 204, 102, 0.1)', borderColor: '#00cc66' }]}>
               <Text style={[styles.bannerTitle, { color: '#00cc66' }]}>SAFE TO BUNK</Text>
